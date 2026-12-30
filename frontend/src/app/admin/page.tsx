@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   Calendar,
@@ -8,9 +8,12 @@ import {
   ClipboardList,
   Lock,
   LogOut,
+  Mail,
   Plus,
   RefreshCw,
+  Search,
   Trash2,
+  Users,
   UtensilsCrossed,
 } from 'lucide-react';
 import {
@@ -18,17 +21,29 @@ import {
   adminLogout,
   createDish,
   deleteDish,
-  fetchAdminConfig,
+  fetchAdminCustomers,
+  fetchAdminMessages,
   fetchAdminSession,
+  fetchAdminSummary,
   fetchDishes,
   fetchOrders,
   fetchReservations,
+  updateAdminMessage,
   updateDish,
   updateOrderStatus,
   updateReservationStatus,
 } from '@/lib/api';
 import { ANDHRA_REGIONS, DISH_CATEGORIES } from '@/lib/sampleData';
-import type { AndhraRegion, Dish, DishCategory, OrderRecord, ReservationRecord } from '@/lib/types';
+import type {
+  AdminSummary,
+  AndhraRegion,
+  ContactMessageRecord,
+  CustomerProfile,
+  Dish,
+  DishCategory,
+  OrderRecord,
+  ReservationRecord,
+} from '@/lib/types';
 import { SampleModeBanner } from '@/components/SampleModeBanner';
 
 const ORDER_STATUSES: OrderRecord['status'][] = [
@@ -42,22 +57,27 @@ const ORDER_STATUSES: OrderRecord['status'][] = [
 
 const RES_STATUSES = ['requested', 'confirmed', 'seated', 'cancelled'];
 
+type AdminTab = 'dishes' | 'orders' | 'reservations' | 'customers' | 'messages';
+
 export default function AdminPage() {
   const [adminUser, setAdminUser] = useState<{ email: string; role: string } | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  const [usingDefaults, setUsingDefaults] = useState(false);
 
-  // Login form state
-  const [loginEmail, setLoginEmail] = useState('admin@ruchulu.local');
+  // Login form (NO dev credentials displayed on public page!)
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
 
   // Dashboard state
-  const [tab, setTab] = useState<'dishes' | 'orders' | 'reservations'>('dishes');
+  const [tab, setTab] = useState<AdminTab>('dishes');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [dishes, setDishes] = useState<Dish[]>([]);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [reservations, setReservations] = useState<ReservationRecord[]>([]);
+  const [customers, setCustomers] = useState<CustomerProfile[]>([]);
+  const [messages, setMessages] = useState<ContactMessageRecord[]>([]);
   const [mode, setMode] = useState<string>('checking');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -78,9 +98,8 @@ export default function AdminPage() {
   const [description, setDescription] = useState('');
 
   useEffect(() => {
-    Promise.all([fetchAdminSession(), fetchAdminConfig()]).then(([session, cfg]) => {
+    fetchAdminSession().then((session) => {
       setAdminUser(session);
-      setUsingDefaults(cfg.usingDefaultCredentials);
       setAuthChecked(true);
     });
   }, []);
@@ -89,20 +108,24 @@ export default function AdminPage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [dishRes, orderRes, resRes] = await Promise.all([
+      const [sumRes, dishRes, orderRes, resRes, custRes, msgRes] = await Promise.all([
+        fetchAdminSummary(),
         fetchDishes(),
         fetchOrders(),
         fetchReservations(),
+        fetchAdminCustomers(),
+        fetchAdminMessages(),
       ]);
+      setSummary(sumRes.summary);
+      setMode(sumRes.mode);
       setDishes(dishRes.dishes);
-      setMode(dishRes.mode);
       setOrders(orderRes.orders);
       setReservations(resRes.reservations);
+      setCustomers(custRes.customers);
+      setMessages(msgRes.messages);
     } catch (err) {
       setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Could not load admin data. Ensure the backend is running.'
+        err instanceof Error ? err.message : 'Could not load admin dashboard data.'
       );
     } finally {
       setLoading(false);
@@ -112,6 +135,16 @@ export default function AdminPage() {
   useEffect(() => {
     if (adminUser) loadData();
   }, [adminUser, loadData]);
+
+  const q = searchQuery.trim().toLowerCase();
+  const filteredDishes = useMemo(
+    () => (q ? dishes.filter((d) => `${d.name} ${d.category} ${d.region}`.toLowerCase().includes(q)) : dishes),
+    [dishes, q]
+  );
+  const filteredOrders = useMemo(
+    () => (q ? orders.filter((o) => `${o.orderNumber} ${o.customerName} ${o.status}`.toLowerCase().includes(q)) : orders),
+    [orders, q]
+  );
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -128,11 +161,14 @@ export default function AdminPage() {
     }
   }
 
-  function handleLogout() {
-    adminLogout();
+  async function handleLogout() {
+    await adminLogout();
     setAdminUser(null);
     setOrders([]);
     setReservations([]);
+    setCustomers([]);
+    setMessages([]);
+    setSummary(null);
   }
 
   async function handleAddDish(e: React.FormEvent) {
@@ -182,7 +218,6 @@ export default function AdminPage() {
       setErrorMsg('Please enter a valid positive price.');
       return;
     }
-    setErrorMsg(null);
     try {
       await updateDish(dish._id, { price: parsed, isSamplePrice: false });
       setStatusMsg(`Updated price for ${dish.name} to ₹${parsed}.`);
@@ -193,54 +228,10 @@ export default function AdminPage() {
     }
   }
 
-  async function toggleAvailability(dish: Dish) {
-    setErrorMsg(null);
-    try {
-      await updateDish(dish._id, { available: !dish.available });
-      setStatusMsg(`Updated availability for ${dish.name}.`);
-      await loadData();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not update dish.');
-    }
-  }
-
-  async function handleDeleteDish(dish: Dish) {
-    setErrorMsg(null);
-    try {
-      await deleteDish(dish._id);
-      setStatusMsg(`Deleted ${dish.name}.`);
-      await loadData();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not delete dish.');
-    }
-  }
-
-  async function handleOrderStatus(orderId: string, newStatus: OrderRecord['status']) {
-    setErrorMsg(null);
-    try {
-      await updateOrderStatus(orderId, newStatus);
-      setStatusMsg(`Order status updated to ${newStatus}.`);
-      await loadData();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not update order.');
-    }
-  }
-
-  async function handleResStatus(resId: string, newStatus: string) {
-    setErrorMsg(null);
-    try {
-      await updateReservationStatus(resId, newStatus);
-      setStatusMsg(`Reservation status updated to ${newStatus}.`);
-      await loadData();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not update reservation.');
-    }
-  }
-
   if (!authChecked) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center bg-[#E5E8CE] pt-28 text-sm text-[#4C5649]">
-        Checking admin session...
+        Verifying administrator session...
       </div>
     );
   }
@@ -253,22 +244,15 @@ export default function AdminPage() {
             <Lock className="h-5 w-5" />
           </div>
           <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#789575]">
-            Protected Area
+            Restricted Portal
           </p>
           <h1 className="font-display mt-1 text-4xl font-semibold text-[#354A35]">
-            Admin Sign In
+            Administrator Sign In
           </h1>
           <p className="mt-2 text-sm text-[#4C5649]">
-            Authenticate to manage dishes, prices, availability, orders, and reservations.
+            Authorized restaurant staff only. Protected with HTTP-only session cookies and rate
+            limiting.
           </p>
-
-          {usingDefaults && (
-            <div className="mt-4 rounded-xl bg-[#E5E8CE] p-3 text-xs text-[#292E27]">
-              <strong>Dev Mode Credentials:</strong> <code>admin@ruchulu.local</code> /{' '}
-              <code>ruchulu-admin-2026</code>. Set <code>ADMIN_PASSWORD</code> &amp;{' '}
-              <code>ADMIN_TOKEN_SECRET</code> in <code>backend/.env</code> for production.
-            </div>
-          )}
 
           <form onSubmit={handleLogin} className="mt-6 space-y-4">
             <div>
@@ -279,6 +263,7 @@ export default function AdminPage() {
                 id="adm-email"
                 type="email"
                 required
+                autoComplete="username"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 className="w-full rounded-xl border border-[#354A35]/20 bg-[#E5E8CE]/35 px-4 py-3 text-sm focus:border-[#354A35] focus:outline-none"
@@ -292,16 +277,17 @@ export default function AdminPage() {
                 id="adm-pass"
                 type="password"
                 required
+                autoComplete="current-password"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
-                placeholder="Enter admin password"
+                placeholder="Enter administrator password"
                 className="w-full rounded-xl border border-[#354A35]/20 bg-[#E5E8CE]/35 px-4 py-3 text-sm focus:border-[#354A35] focus:outline-none"
               />
             </div>
 
             {loginError && (
               <div role="alert" className="flex items-center gap-2 rounded-xl bg-[#E5E8CE] px-3 py-2.5 text-xs font-medium text-[#292E27]">
-                <AlertCircle className="h-4 w-4 text-[#354A35]" />
+                <AlertCircle className="h-4 w-4 shrink-0 text-[#354A35]" />
                 <span>{loginError}</span>
               </div>
             )}
@@ -358,13 +344,38 @@ export default function AdminPage() {
           <SampleModeBanner compact />
         </div>
 
+        {/* Summary KPI Strip */}
+        {summary && (
+          <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+            {[
+              { label: 'Dishes', value: summary.dishesCount },
+              { label: 'Total Orders', value: summary.ordersCount },
+              { label: 'Active Orders', value: summary.activeOrders },
+              { label: 'Revenue (INR)', value: `₹${summary.revenue}` },
+              { label: 'Bookings', value: summary.reservationsCount },
+              { label: 'Unread Msgs', value: summary.unreadMessagesCount },
+            ].map((stat) => (
+              <div
+                key={stat.label}
+                className="rounded-2xl border border-[#354A35]/12 bg-[#FFFFFF] p-4"
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#4C5649]">
+                  {stat.label}
+                </p>
+                <p className="font-display mt-1 text-3xl font-semibold text-[#354A35]">
+                  {stat.value}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+
         {statusMsg && (
-          <div role="status" className="mt-5 flex items-center gap-2 rounded-2xl bg-[#FFFFFF] px-4 py-3 text-sm text-[#354A35] shadow-xs">
+          <div role="status" className="mt-5 flex items-center gap-2 rounded-2xl bg-[#FFFFFF] px-4 py-3 text-sm text-[#354A35]">
             <CheckCircle2 className="h-4 w-4 text-[#789575]" />
             <span>{statusMsg}</span>
           </div>
         )}
-
         {errorMsg && (
           <div role="alert" className="mt-5 flex items-center gap-2 rounded-2xl border border-[#354A35]/25 bg-[#FFFFFF] px-4 py-3 text-sm text-[#292E27]">
             <AlertCircle className="h-4 w-4 text-[#354A35]" />
@@ -372,29 +383,45 @@ export default function AdminPage() {
           </div>
         )}
 
-        {/* Tabs */}
-        <div className="mt-8 flex flex-wrap gap-3 border-b border-[#354A35]/15 pb-4">
-          {[
-            { id: 'dishes', label: `Dishes (${dishes.length})`, icon: UtensilsCrossed },
-            { id: 'orders', label: `Orders (${orders.length})`, icon: ClipboardList },
-            { id: 'reservations', label: `Reservations (${reservations.length})`, icon: Calendar },
-          ].map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id as 'dishes' | 'orders' | 'reservations')}
-              className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] transition ${
-                tab === id
-                  ? 'bg-[#354A35] text-[#E5E8CE]'
-                  : 'border border-[#354A35]/18 bg-[#FFFFFF] text-[#354A35] hover:border-[#354A35]'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
+        {/* Tabs + Search */}
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-b border-[#354A35]/15 pb-4">
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: 'dishes', label: `Dishes (${dishes.length})`, icon: UtensilsCrossed },
+              { id: 'orders', label: `Orders (${orders.length})`, icon: ClipboardList },
+              { id: 'reservations', label: `Bookings (${reservations.length})`, icon: Calendar },
+              { id: 'customers', label: `Customers (${customers.length})`, icon: Users },
+              { id: 'messages', label: `Inbox (${messages.filter((m) => m.status === 'unread').length})`, icon: Mail },
+            ].map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id as AdminTab)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition ${
+                  tab === id
+                    ? 'bg-[#354A35] text-[#E5E8CE]'
+                    : 'border border-[#354A35]/18 bg-[#FFFFFF] text-[#354A35] hover:border-[#354A35]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#4C5649]" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter current view..."
+              className="w-full rounded-full border border-[#354A35]/18 bg-[#FFFFFF] py-2 pr-3 pl-9 text-xs focus:border-[#354A35] focus:outline-none"
+            />
+          </div>
         </div>
 
+        {/* Dishes */}
         {tab === 'dishes' && (
           <div className="mt-8 grid gap-8 lg:grid-cols-12">
             <form
@@ -423,7 +450,7 @@ export default function AdminPage() {
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as DishCategory)}
-                  aria-label="Dish category"
+                  aria-label="Category"
                   className="rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3 py-2.5 text-sm"
                 >
                   {DISH_CATEGORIES.filter((c) => c !== 'All').map((c) => (
@@ -433,7 +460,7 @@ export default function AdminPage() {
                 <select
                   value={region}
                   onChange={(e) => setRegion(e.target.value as AndhraRegion)}
-                  aria-label="Dish region"
+                  aria-label="Region"
                   className="rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3 py-2.5 text-sm"
                 >
                   {ANDHRA_REGIONS.filter((r) => r !== 'All').map((r) => (
@@ -448,7 +475,6 @@ export default function AdminPage() {
                   min={1}
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
-                  placeholder="Price (INR)"
                   className="rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3.5 py-2.5 text-sm"
                 />
                 <select
@@ -476,7 +502,7 @@ export default function AdminPage() {
                 required
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Short culinary description *"
+                placeholder="Description *"
                 className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3.5 py-2.5 text-sm"
               />
               <button
@@ -499,14 +525,14 @@ export default function AdminPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#354A35]/10">
-                  {dishes.map((dish) => (
+                  {filteredDishes.map((dish) => (
                     <tr key={dish._id} className="hover:bg-[#E5E8CE]/25">
                       <td className="px-4 py-3">
                         <p className="font-semibold text-[#354A35]">{dish.name}</p>
                         <p className="text-xs text-[#4C5649]">{dish.category}</p>
                       </td>
                       <td className="px-4 py-3 text-xs text-[#4C5649]">{dish.region}</td>
-                      <td className="px-4 py-3 font-medium text-[#292E27]">
+                      <td className="px-4 py-3 font-medium">
                         {editingPriceId === dish._id ? (
                           <div className="flex items-center gap-1.5">
                             <input
@@ -514,20 +540,19 @@ export default function AdminPage() {
                               min={1}
                               value={editingPriceValue}
                               onChange={(e) => setEditingPriceValue(e.target.value)}
-                              aria-label={`New price for ${dish.name}`}
-                              className="w-20 rounded-lg border border-[#354A35] bg-[#FFFFFF] px-2 py-1 text-xs"
+                              className="w-20 rounded-lg border border-[#354A35] px-2 py-1 text-xs"
                             />
                             <button
                               type="button"
                               onClick={() => saveDishPrice(dish)}
-                              className="rounded-lg bg-[#354A35] px-2.5 py-1 text-[11px] font-semibold text-[#E5E8CE]"
+                              className="rounded-lg bg-[#354A35] px-2 py-1 text-[11px] font-semibold text-[#E5E8CE]"
                             >
                               Save
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditingPriceId(null)}
-                              className="text-[11px] text-[#4C5649] hover:underline"
+                              className="text-[11px] text-[#4C5649]"
                             >
                               Cancel
                             </button>
@@ -539,14 +564,11 @@ export default function AdminPage() {
                               setEditingPriceId(dish._id);
                               setEditingPriceValue(String(dish.price));
                             }}
-                            title="Click to edit price"
                             className="rounded px-1.5 py-0.5 hover:bg-[#E5E8CE]"
                           >
                             &#8377;{dish.price}
                             {dish.isSamplePrice && (
-                              <span className="ml-1 text-[10px] font-normal text-[#4C5649]">
-                                (sample)
-                              </span>
+                              <span className="ml-1 text-[10px] text-[#4C5649]">(sample)</span>
                             )}
                           </button>
                         )}
@@ -554,7 +576,10 @@ export default function AdminPage() {
                       <td className="px-4 py-3">
                         <button
                           type="button"
-                          onClick={() => toggleAvailability(dish)}
+                          onClick={async () => {
+                            await updateDish(dish._id, { available: !dish.available });
+                            await loadData();
+                          }}
                           className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
                             dish.available
                               ? 'bg-[#789575]/20 text-[#354A35]'
@@ -567,9 +592,12 @@ export default function AdminPage() {
                       <td className="px-4 py-3 text-right">
                         <button
                           type="button"
-                          onClick={() => handleDeleteDish(dish)}
+                          onClick={async () => {
+                            await deleteDish(dish._id);
+                            await loadData();
+                          }}
                           aria-label={`Delete ${dish.name}`}
-                          className="rounded-full p-2 text-[#4C5649] transition hover:bg-[#E5E8CE] hover:text-[#292E27]"
+                          className="rounded-full p-2 text-[#4C5649] hover:bg-[#E5E8CE]"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -582,31 +610,30 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* Orders */}
         {tab === 'orders' && (
           <div className="mt-8 space-y-4">
-            {orders.length === 0 ? (
-              <div className="rounded-3xl border border-[#354A35]/12 bg-[#FFFFFF] py-16 text-center text-sm text-[#4C5649]">
-                No orders recorded yet.
+            {filteredOrders.length === 0 ? (
+              <div className="rounded-3xl border border-[#354A35]/12 bg-[#FFFFFF] py-14 text-center text-sm text-[#4C5649]">
+                No orders match this view.
               </div>
             ) : (
-              orders.map((order) => (
+              filteredOrders.map((order) => (
                 <div
                   key={order._id}
                   className="flex flex-col justify-between gap-4 rounded-2xl border border-[#354A35]/12 bg-[#FFFFFF] p-5 md:flex-row md:items-center"
                 >
                   <div>
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-display text-2xl font-semibold text-[#354A35]">
                         {order.orderNumber}
                       </span>
                       <span className="rounded-full bg-[#E5E8CE] px-3 py-0.5 text-[11px] font-semibold uppercase text-[#354A35]">
                         {order.orderType}
                       </span>
-                      {order.isTestOrder && (
-                        <span className="rounded-full bg-[#789575]/20 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-[#354A35]">
-                          Test Order
-                        </span>
-                      )}
+                      <span className="rounded-full bg-[#789575]/20 px-2.5 py-0.5 text-[10px] font-semibold uppercase text-[#354A35]">
+                        {order.paymentStatus}
+                      </span>
                     </div>
                     <p className="mt-1 text-sm text-[#4C5649]">
                       <strong className="text-[#292E27]">{order.customerName}</strong> &bull; {order.phone} &bull;{' '}
@@ -616,13 +643,14 @@ export default function AdminPage() {
                       {order.items.map((i) => `${i.name} ×${i.quantity}`).join(', ')}
                     </p>
                   </div>
-
                   <select
-                    aria-label={`Order status for ${order.orderNumber}`}
+                    aria-label={`Status for ${order.orderNumber}`}
                     value={order.status}
-                    onChange={(e) =>
-                      handleOrderStatus(order._id, e.target.value as OrderRecord['status'])
-                    }
+                    onChange={async (e) => {
+                      await updateOrderStatus(order._id, e.target.value as OrderRecord['status']);
+                      setStatusMsg(`Order ${order.orderNumber} updated to ${e.target.value}.`);
+                      await loadData();
+                    }}
                     className="rounded-full border border-[#354A35]/25 bg-[#E5E8CE]/50 px-4 py-2 text-xs font-semibold uppercase text-[#354A35]"
                   >
                     {ORDER_STATUSES.map((s) => (
@@ -635,11 +663,12 @@ export default function AdminPage() {
           </div>
         )}
 
+        {/* Reservations */}
         {tab === 'reservations' && (
           <div className="mt-8 space-y-4">
             {reservations.length === 0 ? (
-              <div className="rounded-3xl border border-[#354A35]/12 bg-[#FFFFFF] py-16 text-center text-sm text-[#4C5649]">
-                No table reservations yet. Submit one from the Reservations page to manage it here.
+              <div className="rounded-3xl border border-[#354A35]/12 bg-[#FFFFFF] py-14 text-center text-sm text-[#4C5649]">
+                No table reservations yet.
               </div>
             ) : (
               reservations.map((r) => (
@@ -648,7 +677,7 @@ export default function AdminPage() {
                   className="flex flex-col justify-between gap-4 rounded-2xl border border-[#354A35]/12 bg-[#FFFFFF] p-5 md:flex-row md:items-center"
                 >
                   <div>
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-display text-2xl font-semibold text-[#354A35]">
                         {r.confirmationCode}
                       </span>
@@ -659,21 +688,113 @@ export default function AdminPage() {
                     <p className="mt-1 text-sm text-[#4C5649]">
                       <strong className="text-[#292E27]">{r.guestName}</strong> &bull; {r.phone} &bull; {r.date} at {r.time}
                     </p>
-                    {r.specialRequests && (
-                      <p className="mt-1 text-xs text-[#4C5649]">Note: {r.specialRequests}</p>
-                    )}
                   </div>
-
                   <select
                     aria-label={`Reservation status for ${r.confirmationCode}`}
                     value={r.status}
-                    onChange={(e) => handleResStatus(r._id, e.target.value)}
+                    onChange={async (e) => {
+                      await updateReservationStatus(r._id, e.target.value);
+                      setStatusMsg(`Booking ${r.confirmationCode} updated to ${e.target.value}.`);
+                      await loadData();
+                    }}
                     className="rounded-full border border-[#354A35]/25 bg-[#E5E8CE]/50 px-4 py-2 text-xs font-semibold uppercase text-[#354A35]"
                   >
                     {RES_STATUSES.map((s) => (
                       <option key={s} value={s}>{s}</option>
                     ))}
                   </select>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* Customers */}
+        {tab === 'customers' && (
+          <div className="mt-8 overflow-x-auto rounded-3xl border border-[#354A35]/12 bg-[#FFFFFF]">
+            {customers.length === 0 ? (
+              <div className="py-14 text-center text-sm text-[#4C5649]">
+                No registered customers yet.
+              </div>
+            ) : (
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-[#354A35]/12 bg-[#E5E8CE]/60 text-[11px] uppercase tracking-wider text-[#354A35]">
+                  <tr>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Phone</th>
+                    <th className="px-4 py-3">Orders</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#354A35]/10">
+                  {customers.map((c) => {
+                    const count = orders.filter((o) => o.customerId === c._id).length;
+                    return (
+                      <tr key={c._id} className="hover:bg-[#E5E8CE]/20">
+                        <td className="px-4 py-3 font-semibold text-[#354A35]">{c.name}</td>
+                        <td className="px-4 py-3 text-[#4C5649]">{c.email}</td>
+                        <td className="px-4 py-3 text-[#4C5649]">{c.phone}</td>
+                        <td className="px-4 py-3 font-medium text-[#354A35]">{count}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
+        {/* Messages Inbox */}
+        {tab === 'messages' && (
+          <div className="mt-8 space-y-4">
+            {messages.length === 0 ? (
+              <div className="rounded-3xl border border-[#354A35]/12 bg-[#FFFFFF] py-14 text-center text-sm text-[#4C5649]">
+                Contact inbox is empty.
+              </div>
+            ) : (
+              messages.map((msg) => (
+                <div
+                  key={msg._id}
+                  className="rounded-2xl border border-[#354A35]/12 bg-[#FFFFFF] p-6"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-display text-2xl font-semibold text-[#354A35]">
+                          {msg.subject}
+                        </span>
+                        <span
+                          className={`rounded-full px-3 py-0.5 text-[10px] font-semibold uppercase ${
+                            msg.status === 'unread'
+                              ? 'bg-[#354A35] text-[#E5E8CE]'
+                              : 'bg-[#E5E8CE] text-[#354A35]'
+                          }`}
+                        >
+                          {msg.status}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-[#4C5649]">
+                        <strong>{msg.name}</strong> &bull; {msg.email} {msg.phone ? `• ${msg.phone}` : ''}
+                      </p>
+                    </div>
+                    <select
+                      aria-label={`Message status for ${msg.name}`}
+                      value={msg.status}
+                      onChange={async (e) => {
+                        await updateAdminMessage(msg._id, {
+                          status: e.target.value as ContactMessageRecord['status'],
+                        });
+                        setStatusMsg(`Marked message from ${msg.name} as ${e.target.value}.`);
+                        await loadData();
+                      }}
+                      className="rounded-full border border-[#354A35]/25 bg-[#E5E8CE]/50 px-4 py-1.5 text-xs font-semibold uppercase text-[#354A35]"
+                    >
+                      <option value="unread">Unread</option>
+                      <option value="read">Read</option>
+                      <option value="resolved">Resolved</option>
+                    </select>
+                  </div>
+                  <p className="mt-3 text-sm leading-relaxed text-[#292E27]">{msg.message}</p>
                 </div>
               ))
             )}

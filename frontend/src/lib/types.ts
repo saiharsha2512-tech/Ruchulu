@@ -50,30 +50,63 @@ export interface CartItem {
   quantity: number;
 }
 
+export interface StatusHistoryEntry {
+  status: string;
+  note?: string;
+  at: string;
+}
+
+export interface CustomerProfile {
+  _id: string;
+  name: string;
+  email: string;
+  phone: string;
+  savedAddress?: string;
+  role: 'customer';
+  createdAt?: string;
+}
+
 export interface OrderRecord {
   _id: string;
   orderNumber: string;
+  customerId?: string | null;
   customerName: string;
   phone: string;
   email?: string;
   orderType: 'delivery' | 'pickup';
   address?: string;
   notes?: string;
-  items: { dishId: string; name: string; price: number; quantity: number; isVeg: boolean }[];
+  items: { dishId: string; slug?: string; name: string; price: number; quantity: number; isVeg: boolean }[];
   subtotal: number;
   tax: number;
   deliveryFee: number;
   total: number;
   status: 'pending' | 'confirmed' | 'preparing' | 'ready' | 'delivered' | 'cancelled';
-  paymentMethod: 'pay_at_restaurant' | 'cod' | 'razorpay_pending';
-  paymentStatus: 'unpaid' | 'pending_gateway' | 'paid';
+  statusHistory?: StatusHistoryEntry[];
+  paymentMethod: 'pay_at_restaurant' | 'cod' | 'razorpay';
+  paymentStatus: 'unpaid' | 'pending_gateway' | 'paid' | 'failed' | 'unavailable_test_mode';
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
   isTestOrder?: boolean;
   createdAt: string;
+}
+
+export interface PublicTrackingOrder {
+  orderNumber: string;
+  orderType: 'delivery' | 'pickup';
+  status: OrderRecord['status'];
+  statusHistory: StatusHistoryEntry[];
+  items: { name: string; quantity: number }[];
+  total: number;
+  paymentStatus: OrderRecord['paymentStatus'];
+  createdAt: string;
+  isTestOrder?: boolean;
 }
 
 export interface ReservationRecord {
   _id: string;
   confirmationCode: string;
+  customerId?: string | null;
   guestName: string;
   email: string;
   phone: string;
@@ -83,7 +116,39 @@ export interface ReservationRecord {
   seatingZone: string;
   occasion?: string;
   specialRequests?: string;
-  status: string;
+  status: 'requested' | 'confirmed' | 'seated' | 'cancelled';
+  statusHistory?: StatusHistoryEntry[];
   isTestReservation?: boolean;
   createdAt: string;
+}
+
+export interface AvailabilitySlot {
+  time: string;
+  capacity: number;
+  booked: number;
+  remaining: number;
+  available: boolean;
+  reason: 'past' | 'full' | null;
+}
+
+export interface ContactMessageRecord {
+  _id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  subject: string;
+  message: string;
+  status: 'unread' | 'read' | 'resolved';
+  adminNotes?: string;
+  createdAt: string;
+}
+
+export interface AdminSummary {
+  dishesCount: number;
+  ordersCount: number;
+  activeOrders: number;
+  revenue: number;
+  reservationsCount: number;
+  customersCount: number;
+  unreadMessagesCount: number;
 }

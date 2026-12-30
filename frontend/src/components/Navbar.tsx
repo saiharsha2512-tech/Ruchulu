@@ -4,9 +4,10 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion } from 'motion/react';
-import { Menu, ShoppingBag, X } from 'lucide-react';
+import { Menu, ShoppingBag, User, X } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { useCart } from '@/context/CartContext';
+import { useCustomerAuth } from '@/context/CustomerAuthContext';
 
 const NAV_LINKS = [
   { href: '/', label: 'Home' },
@@ -24,6 +25,7 @@ export function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { totalCount, openCart } = useCart();
+  const { customer } = useCustomerAuth();
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 36);
@@ -41,12 +43,12 @@ export function Navbar() {
       <header
         className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ${
           scrolled || mobileOpen
-            ? 'border-b border-[#354A35]/12 bg-[#E5E8CE]/94 text-[#292E27] shadow-[0_6px_28px_rgba(53,74,53,0.08)] backdrop-blur-md'
-            : 'bg-[#E5E8CE]/72 text-[#292E27] backdrop-blur-xs'
+            ? 'border-b border-[#354A35]/12 bg-[#E5E8CE]/95 text-[#292E27] shadow-[0_6px_28px_rgba(53,74,53,0.08)] backdrop-blur-md'
+            : 'bg-[#E5E8CE]/75 text-[#292E27] backdrop-blur-xs'
         }`}
       >
-        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-5 sm:px-8">
-          <Link href="/" className="group flex items-center gap-3" aria-label="RUCHULU Home">
+        <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <Link href="/" className="group flex shrink-0 items-center gap-2.5" aria-label="RUCHULU Home">
             <BrandMark
               className="h-9 w-9 transition-transform duration-500 group-hover:rotate-12"
               color="#354A35"
@@ -55,21 +57,21 @@ export function Navbar() {
               <span className="font-display text-2xl font-semibold tracking-[0.2em] text-[#354A35]">
                 RUCHULU
               </span>
-              <span className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.28em] text-[#4C5649]">
+              <span className="mt-0.5 text-[9px] font-medium uppercase tracking-[0.26em] text-[#4C5649]">
                 A Taste of Andhra
               </span>
             </div>
           </Link>
 
-          <nav className="hidden items-center gap-5 lg:flex" aria-label="Primary Navigation">
+          <nav className="hidden items-center gap-4 lg:flex xl:gap-5" aria-label="Primary Navigation">
             {NAV_LINKS.map((link) => {
               const active = pathname === link.href;
               return (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`relative py-1 text-[12.5px] font-medium tracking-[0.04em] whitespace-nowrap transition-colors ${
-                    active ? 'text-[#354A35] font-semibold' : 'text-[#292E27]/80 hover:text-[#354A35]'
+                  className={`relative py-1 text-[12px] font-medium tracking-[0.03em] whitespace-nowrap transition-colors ${
+                    active ? 'font-semibold text-[#354A35]' : 'text-[#292E27]/80 hover:text-[#354A35]'
                   }`}
                 >
                   {link.label}
@@ -85,26 +87,30 @@ export function Navbar() {
             })}
           </nav>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href={customer ? '/account' : '/login'}
+              aria-label={customer ? 'Customer Account' : 'Sign In'}
+              className="hidden items-center gap-1.5 rounded-full border border-[#354A35]/20 bg-[#FFFFFF]/80 px-3.5 py-2 text-xs font-semibold text-[#354A35] transition hover:border-[#354A35] hover:bg-[#354A35] hover:text-[#E5E8CE] sm:inline-flex"
+            >
+              <User className="h-3.5 w-3.5" />
+              <span className="max-w-[90px] truncate">
+                {customer ? customer.name.split(' ')[0] : 'Sign In'}
+              </span>
+            </Link>
+
             <button
               type="button"
               onClick={openCart}
               aria-label={`Open cart with ${totalCount} items`}
-              className="relative flex items-center gap-2 rounded-full border border-[#354A35]/20 bg-[#FFFFFF]/80 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-[#354A35] transition-all hover:border-[#354A35] hover:bg-[#354A35] hover:text-[#E5E8CE]"
+              className="relative flex items-center gap-1.5 rounded-full border border-[#354A35]/20 bg-[#FFFFFF]/80 px-3 py-2 text-xs font-semibold uppercase tracking-wider text-[#354A35] transition-all hover:border-[#354A35] hover:bg-[#354A35] hover:text-[#E5E8CE]"
             >
               <ShoppingBag className="h-4 w-4" />
-              <span className="hidden sm:inline">Tray</span>
+              <span className="hidden xl:inline">Tray</span>
               <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#789575] px-1.5 text-[11px] font-bold text-[#FFFFFF]">
                 {totalCount}
               </span>
             </button>
-
-            <Link
-              href="/reservations"
-              className="hidden rounded-full bg-[#354A35] px-5 py-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#E5E8CE] transition-all hover:bg-[#789575] hover:text-[#FFFFFF] xl:inline-flex"
-            >
-              Book Table
-            </Link>
 
             <button
               type="button"
@@ -128,7 +134,7 @@ export function Navbar() {
             transition={{ duration: 0.28 }}
             className="fixed inset-x-0 top-20 z-40 border-b border-[#E5E8CE]/15 bg-[#354A35] px-6 py-8 text-[#E5E8CE] shadow-2xl lg:hidden"
           >
-            <nav className="flex flex-col gap-4" aria-label="Mobile Navigation">
+            <nav className="flex flex-col gap-3.5" aria-label="Mobile Navigation">
               {NAV_LINKS.map((link) => {
                 const active = pathname === link.href;
                 return (
@@ -144,11 +150,17 @@ export function Navbar() {
                 );
               })}
               <div className="sage-divider-light my-2" />
-              <div className="flex items-center justify-between text-xs uppercase tracking-[0.2em] text-[#E5E8CE]/80">
-                <Link href="/admin" className="hover:text-[#FFFFFF]">
-                  Admin Console
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs uppercase tracking-[0.18em]">
+                <Link
+                  href={customer ? '/account' : '/login'}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#E5E8CE] px-4 py-2 font-semibold text-[#354A35]"
+                >
+                  <User className="h-3.5 w-3.5" />
+                  {customer ? 'My Account' : 'Sign In / Register'}
                 </Link>
-                <span>Open 7:30 AM – 10:30 PM</span>
+                <Link href="/admin" className="text-[#E5E8CE]/75 hover:text-[#FFFFFF]">
+                  Admin
+                </Link>
               </div>
             </nav>
           </motion.div>

@@ -5,13 +5,19 @@ import React, { Component, useEffect, useState } from 'react';
 export function useWebGLSupport() {
   const [supported, setSupported] = useState<boolean>(false);
   const [isMobile, setIsMobile] = useState<boolean>(false);
+  const [isLowPerf, setIsLowPerf] = useState<boolean>(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(false);
   const [checked, setChecked] = useState<boolean>(false);
 
   useEffect(() => {
     const mobile = window.innerWidth < 768;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    const lowCores = typeof nav.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 4;
+    const lowMem = typeof nav.deviceMemory === 'number' && nav.deviceMemory <= 4;
+
     setIsMobile(mobile);
+    setIsLowPerf(mobile || lowCores || lowMem);
     setReducedMotion(reduced);
 
     let ok = false;
@@ -29,7 +35,7 @@ export function useWebGLSupport() {
     setChecked(true);
   }, []);
 
-  return { supported, isMobile, reducedMotion, checked };
+  return { supported, isMobile, isLowPerf, reducedMotion, checked };
 }
 
 interface ErrorBoundaryProps {

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import Image from 'next/image';
 import { motion } from 'motion/react';
 import { Flame, Minus, Plus } from 'lucide-react';
 import type { Dish } from '@/lib/types';
@@ -25,22 +26,22 @@ export function DishCard({ dish, index = 0 }: { dish: Dish; index?: number }) {
     >
       <PerspectiveTiltCard maxTilt={5} className="h-full">
         <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#354A35]/12 bg-[#FFFFFF] transition-shadow duration-500 hover:shadow-[0_22px_50px_rgba(53,74,53,0.14)]">
-          {/* Natural food photo — NEVER apply green filter */}
+          {/* Optimized Next.js Image — natural colour, zero filters */}
           <div className="relative aspect-[4/3] overflow-hidden bg-[#DCE0C2]">
-            <img
+            <Image
               src={dish.image}
               alt={`${dish.name} — ${dish.region} Andhra dish`}
-              className="food-photo h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-108"
-              loading="lazy"
+              fill
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              className="food-photo object-cover transition-transform duration-700 ease-out group-hover:scale-108"
+              loading={index < 3 ? 'eager' : 'lazy'}
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#292E27]/68 to-transparent" />
 
-            {/* Region badge */}
             <span className="absolute top-3 left-3 rounded-full bg-[#354A35]/90 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.15em] text-[#E5E8CE] backdrop-blur-xs">
               {dish.region}
             </span>
 
-            {/* Dietary badge */}
             <span
               title={dish.isVeg ? 'Vegetarian' : dish.isSeafood ? 'Seafood' : 'Non-Vegetarian'}
               aria-label={dish.isVeg ? 'Vegetarian' : dish.isSeafood ? 'Seafood' : 'Non-Vegetarian'}
@@ -63,7 +64,6 @@ export function DishCard({ dish, index = 0 }: { dish: Dish; index?: number }) {
               </div>
             )}
 
-            {/* Spice indicator overlay bottom */}
             <div className="absolute bottom-3 left-3 flex items-center gap-1.5 text-[11px] font-medium text-[#FFFFFF]">
               {dish.spiceLevel > 0 ? (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-[#292E27]/72 px-2.5 py-0.5 backdrop-blur-xs">
@@ -85,7 +85,6 @@ export function DishCard({ dish, index = 0 }: { dish: Dish; index?: number }) {
             </div>
           </div>
 
-          {/* Body */}
           <div className="flex flex-1 flex-col p-5">
             <div className="mb-1.5 flex items-baseline justify-between gap-2">
               <h3 className="font-display text-2xl font-semibold leading-tight text-[#354A35]">

@@ -72,7 +72,7 @@ export default function HomePage() {
 
   return (
     <div className="overflow-x-hidden bg-[#E5E8CE] text-[#292E27]">
-      {/* 1. Cinematic 3D Hero with Andhra Platter */}
+      {/* 1. Cinematic Hero with Real Andhra Platter Photography */}
       <HeroSection />
 
       {/* 2. Dark Forest Craft Ribbon */}
@@ -138,13 +138,13 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 4. Interactive 3D Signature Dish Turntable */}
+      {/* 4. Signature Dishes Photography Showcase */}
       <section className="relative bg-[#FFFFFF] py-20 lg:py-28">
         <div className="mx-auto max-w-7xl px-6 sm:px-8">
           <div className="mb-10 flex flex-col justify-between gap-5 md:flex-row md:items-end">
             <div>
               <p className="mb-2 text-xs font-semibold uppercase tracking-[0.28em] text-[#789575]">
-                Interactive 3D Showcase
+                Signature Dishes
               </p>
               <TextReveal
                 text="Inspect Our Signature Dishes"

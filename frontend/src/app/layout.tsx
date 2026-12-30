@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Cormorant_Garamond, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { CartProvider } from '@/context/CartContext';
+import { CustomerAuthProvider } from '@/context/CustomerAuthContext';
 import { SmoothScroll } from '@/components/SmoothScroll';
 import { Preloader } from '@/components/Preloader';
 import { Navbar } from '@/components/Navbar';
@@ -23,7 +24,10 @@ const jakarta = Plus_Jakarta_Sans({
   display: 'swap',
 });
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: 'RUCHULU — A Taste of Andhra',
     template: '%s | RUCHULU — A Taste of Andhra',
@@ -48,6 +52,7 @@ export const metadata: Metadata = {
       'From the Godavari to Rayalaseema, Every Dish Tells a Story. Experience interactive 3D Andhra dining, explore five regional kitchens, reserve a table, or order online.',
     type: 'website',
     locale: 'en_IN',
+    url: SITE_URL,
   },
 };
 
@@ -66,15 +71,17 @@ export default function RootLayout({
           Skip to main content
         </a>
         <SmoothScroll>
-          <CartProvider>
-            <Preloader />
-            <Navbar />
-            <main id="main-content" className="min-h-screen">
-              {children}
-            </main>
-            <Footer />
-            <CartDrawer />
-          </CartProvider>
+          <CustomerAuthProvider>
+            <CartProvider>
+              <Preloader />
+              <Navbar />
+              <main id="main-content" className="min-h-screen">
+                {children}
+              </main>
+              <Footer />
+              <CartDrawer />
+            </CartProvider>
+          </CustomerAuthProvider>
         </SmoothScroll>
       </body>
     </html>

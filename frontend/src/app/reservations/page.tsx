@@ -1,17 +1,32 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, Calendar, CheckCircle2, Clock, Sparkles, Users } from 'lucide-react';
-import { submitReservation } from '@/lib/api';
+import { fetchReservationAvailability, submitReservation } from '@/lib/api';
+import { useCustomerAuth } from '@/context/CustomerAuthContext';
 import { SampleModeBanner } from '@/components/SampleModeBanner';
 import { FadeUp, ParallaxImage, TextReveal } from '@/components/MotionPrimitives';
-import type { ReservationRecord } from '@/lib/types';
+import type { AvailabilitySlot, ReservationRecord } from '@/lib/types';
 
-const TIME_SLOTS = ['12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '7:00 PM', '7:30 PM', '8:00 PM', '8:30 PM', '9:00 PM', '9:30 PM'];
-const SEATING_ZONES = ['Main Dining Hall', 'Banana-Leaf Courtyard', 'Private Alcove (6–12 guests)', 'Coastal Chef Counter'];
+const SEATING_ZONES = [
+  'Main Dining Hall',
+  'Banana-Leaf Courtyard',
+  'Private Alcove (6–12 guests)',
+  'Coastal Chef Counter',
+];
+
+function getKolkataToday() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
 
 export default function ReservationsPage() {
-  const today = new Date().toISOString().split('T')[0];
+  const { customer } = useCustomerAuth();
+  const today = getKolkataToday();
 
   const [guestName, setGuestName] = useState('');
   const [email, setEmail] = useState('');
@@ -23,6 +38,9 @@ export default function ReservationsPage() {
   const [occasion, setOccasion] = useState('');
   const [specialRequests, setSpecialRequests] = useState('');
 
+  const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<{
@@ -30,6 +48,29 @@ export default function ReservationsPage() {
     mode: string;
     notice?: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (customer) {
+      setGuestName((v) => v || customer.name);
+      setEmail((v) => v || customer.email);
+      setPhone((v) => v || customer.phone);
+    }
+  }, [customer]);
+
+  useEffect(() => {
+    setLoadingSlots(true);
+    fetchReservationAvailability(date)
+      .then((res) => {
+        setSlots(res.slots);
+        const currentOk = res.slots.find((s) => s.time === time && s.available);
+        if (!currentOk) {
+          const firstAvail = res.slots.find((s) => s.available);
+          if (firstAvail) setTime(firstAvail.time);
+        }
+      })
+      .catch(() => setSlots([]))
+      .finally(() => setLoadingSlots(false));
+  }, [date]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,7 +92,7 @@ export default function ReservationsPage() {
     } catch (err) {
       setError(
         err instanceof Error
-          ? `${err.message}. Ensure the backend server is running on port 5001 to record your reservation.`
+          ? err.message
           : 'Could not submit reservation.'
       );
     } finally {
@@ -65,7 +106,7 @@ export default function ReservationsPage() {
         <div className="mx-auto max-w-2xl text-center">
           <FadeUp>
             <p className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#789575]">
-              Table Reservations
+              Table Reservations (IST)
             </p>
           </FadeUp>
           <TextReveal
@@ -75,8 +116,8 @@ export default function ReservationsPage() {
           />
           <FadeUp delay={0.12}>
             <p className="mt-4 text-sm text-[#4C5649] sm:text-base">
-              Reserve lunch banana-leaf feasts, family dinners, or private alcove celebrations.
-              Bookings are confirmed only after the backend responds.
+              Real-time seat capacity checks in the <strong>Asia/Kolkata</strong> timezone prevent
+              past-date bookings and overbooking.
             </p>
           </FadeUp>
         </div>
@@ -96,7 +137,7 @@ export default function ReservationsPage() {
             />
             <div className="rounded-3xl bg-[#354A35] p-7 text-[#E5E8CE]">
               <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.24em] text-[#E5E8CE]/80">
-                <Sparkles className="h-3.5 w-3.5" /> Dining Hours
+                <Sparkles className="h-3.5 w-3.5" /> Dining Hours (IST)
               </p>
               <dl className="mt-4 space-y-3 text-sm text-[#E5E8CE]/85">
                 <div className="flex justify-between border-b border-[#E5E8CE]/15 pb-2">
@@ -196,10 +237,10 @@ export default function ReservationsPage() {
                   />
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-3">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="res-date" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
-                      <Calendar className="h-3.5 w-3.5 text-[#789575]" /> Date *
+                      <Calendar className="h-3.5 w-3.5 text-[#789575]" /> Date (IST) *
                     </label>
                     <input
                       id="res-date"
@@ -211,23 +252,7 @@ export default function ReservationsPage() {
                       className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3 py-3 text-sm focus:border-[#354A35] focus:outline-none"
                     />
                   </div>
-                  <div>
-                    <label htmlFor="res-time" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
-                      <Clock className="h-3.5 w-3.5 text-[#789575]" /> Time *
-                    </label>
-                    <select
-                      id="res-time"
-                      value={time}
-                      onChange={(e) => setTime(e.target.value)}
-                      className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3 py-3 text-sm focus:border-[#354A35] focus:outline-none"
-                    >
-                      {TIME_SLOTS.map((slot) => (
-                        <option key={slot} value={slot}>
-                          {slot}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+
                   <div>
                     <label htmlFor="res-size" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
                       <Users className="h-3.5 w-3.5 text-[#789575]" /> Guests *
@@ -247,6 +272,44 @@ export default function ReservationsPage() {
                   </div>
                 </div>
 
+                {/* Live available time slots */}
+                <div>
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
+                    <Clock className="h-3.5 w-3.5 text-[#789575]" /> Available Time Slots
+                    {loadingSlots && <span className="text-[10px] font-normal">(checking...)</span>}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {slots.map((slot) => {
+                      const active = time === slot.time;
+                      const disabled = !slot.available || slot.remaining < partySize;
+                      return (
+                        <button
+                          key={slot.time}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => setTime(slot.time)}
+                          className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                            active
+                              ? 'border-[#354A35] bg-[#354A35] text-[#E5E8CE]'
+                              : disabled
+                              ? 'cursor-not-allowed border-[#354A35]/10 bg-[#E5E8CE]/30 text-[#4C5649]/50 line-through'
+                              : 'border-[#354A35]/18 bg-[#E5E8CE]/35 text-[#354A35] hover:border-[#354A35]'
+                          }`}
+                        >
+                          <p className="font-semibold">{slot.time}</p>
+                          <p className="text-[10px] opacity-80">
+                            {slot.reason === 'past'
+                              ? 'Passed'
+                              : slot.remaining < partySize
+                              ? 'Full'
+                              : `${slot.remaining} seats left`}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <label htmlFor="res-zone" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
@@ -259,9 +322,7 @@ export default function ReservationsPage() {
                       className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3 py-3 text-sm focus:border-[#354A35] focus:outline-none"
                     >
                       {SEATING_ZONES.map((z) => (
-                        <option key={z} value={z}>
-                          {z}
-                        </option>
+                        <option key={z} value={z}>{z}</option>
                       ))}
                     </select>
                   </div>
@@ -295,10 +356,7 @@ export default function ReservationsPage() {
                 </div>
 
                 {error && (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2.5 rounded-xl border border-[#354A35]/30 bg-[#E5E8CE] p-3.5 text-sm text-[#292E27]"
-                  >
+                  <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-[#354A35]/30 bg-[#E5E8CE] p-3.5 text-sm text-[#292E27]">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#354A35]" />
                     <span>{error}</span>
                   </div>
@@ -309,7 +367,7 @@ export default function ReservationsPage() {
                   disabled={submitting}
                   className="w-full rounded-full bg-[#354A35] px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-[#E5E8CE] transition hover:bg-[#789575] hover:text-[#FFFFFF] disabled:opacity-55"
                 >
-                  {submitting ? 'Submitting Request...' : 'Request Table Reservation'}
+                  {submitting ? 'Confirming Availability...' : 'Request Table Reservation'}
                 </button>
               </form>
             )}

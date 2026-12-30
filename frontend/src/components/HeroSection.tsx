@@ -70,7 +70,7 @@ export function HeroSection() {
             className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#354A35]/20 bg-[#FFFFFF]/75 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.26em] text-[#354A35]"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#789575]" />
-            <span>Interactive 3D Dining</span>
+            <span>Five Regional Kitchens</span>
           </motion.div>
 
           <motion.h1
@@ -113,8 +113,8 @@ export function HeroSection() {
             transition={{ duration: 0.8, delay: 0.6, ease: LUXURY_EASE }}
             className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-[#4C5649] sm:text-base lg:mx-0"
           >
-            Explore an authentic Andhra feast floating in interactive 3D—move your cursor to orbit
-            the banana-leaf platter, red chillies, and regional spices.
+            Explore an authentic Andhra feast—move your cursor gently to tilt our banana-leaf
+            platter, coastal curries, and heirloom regional dishes.
           </motion.p>
 
           <motion.div

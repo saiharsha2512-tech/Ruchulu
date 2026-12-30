@@ -1,34 +1,20 @@
-import type { Dish, OrderRecord, ReservationRecord } from './types';
+import type {
+  AdminSummary,
+  AvailabilitySlot,
+  ContactMessageRecord,
+  CustomerProfile,
+  Dish,
+  OrderRecord,
+  PublicTrackingOrder,
+  ReservationRecord,
+} from './types';
 import { SAMPLE_DISHES, SAMPLE_REGIONS } from './sampleData';
 
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5001/api';
 
-const ADMIN_TOKEN_KEY = 'ruchulu_admin_token';
-
-export function getStoredAdminToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage.getItem(ADMIN_TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setStoredAdminToken(token: string | null) {
-  if (typeof window === 'undefined') return;
-  try {
-    if (token) window.localStorage.setItem(ADMIN_TOKEN_KEY, token);
-    else window.localStorage.removeItem(ADMIN_TOKEN_KEY);
-  } catch {
-    // ignore storage errors
-  }
-}
-
-function adminHeaders(extra: Record<string, string> = {}) {
-  const token = getStoredAdminToken();
-  return token ? { ...extra, Authorization: `Bearer ${token}` } : extra;
-}
+// Always send HTTP-only session cookies with credentials: 'include' — NEVER store auth tokens in localStorage!
+const CREDENTIALS: RequestCredentials = 'include';
 
 export interface DishQueryParams {
   search?: string;
@@ -44,6 +30,7 @@ export async function fetchHealth(): Promise<{
   status: string;
   mode: string;
   razorpayConfigured: boolean;
+  adminConfigured?: boolean;
   offline?: boolean;
 }> {
   try {
@@ -109,41 +96,163 @@ export async function fetchRegions() {
   }
 }
 
-/* Admin auth */
-export async function fetchAdminConfig(): Promise<{ usingDefaultCredentials: boolean }> {
+/* ==================== CUSTOMER AUTH (HTTP-only cookie) ==================== */
+export async function customerRegister(payload: {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  confirmPassword: string;
+  termsAccepted: boolean;
+}): Promise<{ customer: CustomerProfile; mode: string }> {
+  const res = await fetch(`${API_BASE}/auth/register`, {
+    method: 'POST',
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not create account.');
+  return data;
+}
+
+export async function customerLogin(payload: {
+  email: string;
+  password: string;
+  rememberMe?: boolean;
+}): Promise<{ customer: CustomerProfile; mode: string }> {
+  const res = await fetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Invalid email or password.');
+  return data;
+}
+
+export async function customerLogout(): Promise<void> {
+  await fetch(`${API_BASE}/auth/logout`, {
+    method: 'POST',
+    credentials: CREDENTIALS,
+  });
+}
+
+export async function fetchCustomerMe(): Promise<CustomerProfile | null> {
   try {
-    const res = await fetch(`${API_BASE}/admin/config`, { cache: 'no-store' });
-    if (!res.ok) return { usingDefaultCredentials: false };
-    return await res.json();
+    const res = await fetch(`${API_BASE}/auth/me`, {
+      credentials: CREDENTIALS,
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.customer || null;
   } catch {
-    return { usingDefaultCredentials: false };
+    return null;
   }
 }
 
+export async function updateCustomerProfile(payload: {
+  name?: string;
+  phone?: string;
+  savedAddress?: string;
+}): Promise<{ customer: CustomerProfile }> {
+  const res = await fetch(`${API_BASE}/auth/me`, {
+    method: 'PATCH',
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not update profile.');
+  return data;
+}
+
+export async function requestPasswordReset(email: string): Promise<{
+  ok: boolean;
+  message: string;
+  devResetToken?: string;
+  devResetNotice?: string;
+}> {
+  const res = await fetch(`${API_BASE}/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Request failed.');
+  return data;
+}
+
+export async function resetPassword(payload: {
+  email: string;
+  token: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<{ ok: boolean; message: string }> {
+  const res = await fetch(`${API_BASE}/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not reset password.');
+  return data;
+}
+
+export async function fetchCustomerOrders(): Promise<{ orders: OrderRecord[] }> {
+  const res = await fetch(`${API_BASE}/auth/orders`, {
+    credentials: CREDENTIALS,
+    cache: 'no-store',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load orders.');
+  return data;
+}
+
+export async function claimGuestOrder(orderNumber: string, trackingToken: string) {
+  const res = await fetch(`${API_BASE}/auth/orders/claim`, {
+    method: 'POST',
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderNumber, trackingToken }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not claim order.');
+  return data;
+}
+
+export async function fetchCustomerReservations(): Promise<{ reservations: ReservationRecord[] }> {
+  const res = await fetch(`${API_BASE}/auth/reservations`, {
+    credentials: CREDENTIALS,
+    cache: 'no-store',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load reservations.');
+  return data;
+}
+
+/* ==================== ADMIN AUTH (Separate HTTP-only cookie) ==================== */
 export async function adminLogin(email: string, password: string) {
   const res = await fetch(`${API_BASE}/admin/login`, {
     method: 'POST',
+    credentials: CREDENTIALS,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Login failed');
-  setStoredAdminToken(data.token);
+  if (!res.ok) throw new Error(data.error || 'Admin sign-in failed.');
   return data;
 }
 
 export async function fetchAdminSession(): Promise<{ email: string; role: string } | null> {
-  const token = getStoredAdminToken();
-  if (!token) return null;
   try {
     const res = await fetch(`${API_BASE}/admin/me`, {
-      headers: adminHeaders(),
+      credentials: CREDENTIALS,
       cache: 'no-store',
     });
-    if (!res.ok) {
-      setStoredAdminToken(null);
-      return null;
-    }
+    if (!res.ok) return null;
     const data = await res.json();
     return data.admin || null;
   } catch {
@@ -151,62 +260,124 @@ export async function fetchAdminSession(): Promise<{ email: string; role: string
   }
 }
 
-export function adminLogout() {
-  setStoredAdminToken(null);
+export async function adminLogout() {
+  await fetch(`${API_BASE}/admin/logout`, {
+    method: 'POST',
+    credentials: CREDENTIALS,
+  });
 }
 
-/* Admin-protected dish mutations */
-export async function createDish(payload: Partial<Dish>) {
-  const res = await fetch(`${API_BASE}/dishes`, {
-    method: 'POST',
-    headers: adminHeaders({ 'Content-Type': 'application/json' }),
+export async function fetchAdminSummary(): Promise<{ summary: AdminSummary; mode: string }> {
+  const res = await fetch(`${API_BASE}/admin/summary`, {
+    credentials: CREDENTIALS,
+    cache: 'no-store',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load summary.');
+  return data;
+}
+
+export async function fetchAdminCustomers(): Promise<{ customers: CustomerProfile[] }> {
+  const res = await fetch(`${API_BASE}/admin/customers`, {
+    credentials: CREDENTIALS,
+    cache: 'no-store',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load customers.');
+  return data;
+}
+
+export async function fetchAdminCustomerOrders(customerId: string): Promise<{ orders: OrderRecord[] }> {
+  const res = await fetch(`${API_BASE}/admin/customers/${encodeURIComponent(customerId)}/orders`, {
+    credentials: CREDENTIALS,
+    cache: 'no-store',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load customer orders.');
+  return data;
+}
+
+export async function fetchAdminMessages(): Promise<{ messages: ContactMessageRecord[] }> {
+  const res = await fetch(`${API_BASE}/admin/messages`, {
+    credentials: CREDENTIALS,
+    cache: 'no-store',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Failed to load messages.');
+  return data;
+}
+
+export async function updateAdminMessage(
+  id: string,
+  payload: { status?: ContactMessageRecord['status']; adminNotes?: string }
+) {
+  const res = await fetch(`${API_BASE}/admin/messages/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Could not create dish');
+  if (!res.ok) throw new Error(data.error || 'Failed to update message.');
+  return data;
+}
+
+/* ==================== DISH CRUD (Admin protected) ==================== */
+export async function createDish(payload: Partial<Dish>) {
+  const res = await fetch(`${API_BASE}/dishes`, {
+    method: 'POST',
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not create dish.');
   return data;
 }
 
 export async function updateDish(id: string, payload: Partial<Dish>) {
   const res = await fetch(`${API_BASE}/dishes/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    headers: adminHeaders({ 'Content-Type': 'application/json' }),
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Could not update dish');
+  if (!res.ok) throw new Error(data.error || 'Could not update dish.');
   return data;
 }
 
 export async function deleteDish(id: string) {
   const res = await fetch(`${API_BASE}/dishes/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: adminHeaders(),
+    credentials: CREDENTIALS,
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Could not delete dish');
+  if (!res.ok) throw new Error(data.error || 'Could not delete dish.');
   return data;
 }
 
-/* Orders */
+/* ==================== ORDERS & RAZORPAY ==================== */
 export async function trackOrder(
-  orderNumber: string
-): Promise<{ order: OrderRecord; mode: string }> {
-  const res = await fetch(`${API_BASE}/orders/track/${encodeURIComponent(orderNumber)}`, {
-    cache: 'no-store',
-  });
+  orderNumber: string,
+  token: string
+): Promise<{ order: PublicTrackingOrder; mode: string }> {
+  const res = await fetch(
+    `${API_BASE}/orders/track/${encodeURIComponent(orderNumber)}?token=${encodeURIComponent(token)}`,
+    { cache: 'no-store' }
+  );
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Order not found');
+  if (!res.ok) throw new Error(data.error || 'Order not found or invalid tracking token.');
   return data;
 }
 
 export async function fetchOrders(): Promise<{ orders: OrderRecord[]; mode: string }> {
   const res = await fetch(`${API_BASE}/orders`, {
-    headers: adminHeaders(),
+    credentials: CREDENTIALS,
     cache: 'no-store',
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch orders');
+  if (!res.ok) throw new Error(data.error || 'Failed to fetch orders.');
   return data;
 }
 
@@ -217,52 +388,116 @@ export async function submitOrder(payload: {
   orderType: 'delivery' | 'pickup';
   address?: string;
   notes?: string;
-  paymentMethod: 'pay_at_restaurant' | 'cod' | 'razorpay_pending';
+  paymentMethod: 'pay_at_restaurant' | 'cod' | 'razorpay';
   items: { dishId: string; slug: string; name: string; quantity: number }[];
-}) {
+}): Promise<{
+  order: OrderRecord;
+  trackingToken: string;
+  mode: string;
+  razorpayConfigured: boolean;
+  paymentNotice?: string;
+}> {
   const res = await fetch(`${API_BASE}/orders`, {
     method: 'POST',
+    credentials: CREDENTIALS,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Could not place order');
+  if (!res.ok) throw new Error(data.error || 'Could not place order.');
   return data;
 }
 
-export async function updateOrderStatus(id: string, status: OrderRecord['status']) {
-  const res = await fetch(`${API_BASE}/orders/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    headers: adminHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ status }),
+export async function createRazorpayOrder(orderNumber: string, trackingToken: string) {
+  const res = await fetch(`${API_BASE}/orders/razorpay/create`, {
+    method: 'POST',
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orderNumber, trackingToken }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Could not update order');
+  if (!res.ok) throw new Error(data.error || 'Could not start Razorpay checkout.');
   return data;
 }
 
-/* Reservations */
+export async function verifyRazorpayPayment(payload: {
+  orderNumber: string;
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}) {
+  const res = await fetch(`${API_BASE}/orders/razorpay/verify`, {
+    method: 'POST',
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Payment verification failed.');
+  return data;
+}
+
+export async function cancelOrder(idOrNumber: string, trackingToken?: string) {
+  const res = await fetch(`${API_BASE}/orders/${encodeURIComponent(idOrNumber)}/cancel`, {
+    method: 'POST',
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trackingToken: trackingToken || '' }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not cancel order.');
+  return data;
+}
+
+export async function updateOrderStatus(id: string, status: OrderRecord['status'], note?: string) {
+  const res = await fetch(`${API_BASE}/orders/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, note }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not update order.');
+  return data;
+}
+
+/* ==================== RESERVATIONS ==================== */
+export async function fetchReservationAvailability(date: string): Promise<{
+  date: string;
+  timezone: string;
+  capacityPerSlot: number;
+  slots: AvailabilitySlot[];
+}> {
+  const res = await fetch(`${API_BASE}/reservations/availability?date=${encodeURIComponent(date)}`, {
+    cache: 'no-store',
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Could not check availability.');
+  return data;
+}
+
 export async function fetchReservations(): Promise<{
   reservations: ReservationRecord[];
   mode: string;
 }> {
   const res = await fetch(`${API_BASE}/reservations`, {
-    headers: adminHeaders(),
+    credentials: CREDENTIALS,
     cache: 'no-store',
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Failed to fetch reservations');
+  if (!res.ok) throw new Error(data.error || 'Failed to fetch reservations.');
   return data;
 }
 
 export async function updateReservationStatus(id: string, status: string) {
   const res = await fetch(`${API_BASE}/reservations/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    headers: adminHeaders({ 'Content-Type': 'application/json' }),
+    credentials: CREDENTIALS,
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status }),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Could not update reservation');
+  if (!res.ok) throw new Error(data.error || 'Could not update reservation.');
   return data;
 }
 
@@ -279,14 +514,16 @@ export async function submitReservation(payload: {
 }): Promise<{ reservation: ReservationRecord; mode: string; notice?: string }> {
   const res = await fetch(`${API_BASE}/reservations`, {
     method: 'POST',
+    credentials: CREDENTIALS,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Could not submit reservation');
+  if (!res.ok) throw new Error(data.error || 'Could not submit reservation.');
   return data;
 }
 
+/* ==================== CONTACT ==================== */
 export async function submitContact(payload: {
   name: string;
   email: string;
@@ -300,6 +537,6 @@ export async function submitContact(payload: {
     body: JSON.stringify(payload),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || 'Could not send message');
+  if (!res.ok) throw new Error(data.error || 'Could not send message.');
   return data;
 }
