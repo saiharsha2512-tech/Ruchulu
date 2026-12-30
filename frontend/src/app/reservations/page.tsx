@@ -1,0 +1,321 @@
+'use client';
+
+import React, { useState } from 'react';
+import { AlertCircle, Calendar, CheckCircle2, Clock, Sparkles, Users } from 'lucide-react';
+import { submitReservation } from '@/lib/api';
+import { SampleModeBanner } from '@/components/SampleModeBanner';
+import { FadeUp, ParallaxImage, TextReveal } from '@/components/MotionPrimitives';
+import type { ReservationRecord } from '@/lib/types';
+
+const TIME_SLOTS = ['12:00 PM', '12:30 PM', '1:00 PM', '1:30 PM', '7:00 PM', '7:30 PM', '8:00 PM', '8:30 PM', '9:00 PM', '9:30 PM'];
+const SEATING_ZONES = ['Main Dining Hall', 'Banana-Leaf Courtyard', 'Private Alcove (6–12 guests)', 'Coastal Chef Counter'];
+
+export default function ReservationsPage() {
+  const today = new Date().toISOString().split('T')[0];
+
+  const [guestName, setGuestName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [date, setDate] = useState(today);
+  const [time, setTime] = useState('7:30 PM');
+  const [partySize, setPartySize] = useState(4);
+  const [seatingZone, setSeatingZone] = useState(SEATING_ZONES[0]);
+  const [occasion, setOccasion] = useState('');
+  const [specialRequests, setSpecialRequests] = useState('');
+
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<{
+    reservation: ReservationRecord;
+    mode: string;
+    notice?: string;
+  } | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await submitReservation({
+        guestName: guestName.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+        date,
+        time,
+        partySize,
+        seatingZone,
+        occasion: occasion.trim(),
+        specialRequests: specialRequests.trim(),
+      });
+      setConfirmation(res);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? `${err.message}. Ensure the backend server is running on port 5001 to record your reservation.`
+          : 'Could not submit reservation.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="bg-[#E5E8CE] pt-28 pb-24 text-[#292E27]">
+      <section className="mx-auto max-w-6xl px-6 sm:px-8">
+        <div className="mx-auto max-w-2xl text-center">
+          <FadeUp>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.3em] text-[#789575]">
+              Table Reservations
+            </p>
+          </FadeUp>
+          <TextReveal
+            as="h1"
+            text="Reservations"
+            className="font-display text-5xl font-semibold text-[#354A35] sm:text-6xl"
+          />
+          <FadeUp delay={0.12}>
+            <p className="mt-4 text-sm text-[#4C5649] sm:text-base">
+              Reserve lunch banana-leaf feasts, family dinners, or private alcove celebrations.
+              Bookings are confirmed only after the backend responds.
+            </p>
+          </FadeUp>
+        </div>
+
+        <div className="mt-8">
+          <SampleModeBanner />
+        </div>
+
+        <div className="mt-12 grid gap-10 lg:grid-cols-12 lg:items-start">
+          <div className="space-y-6 lg:col-span-5">
+            <ParallaxImage
+              src="/images/andhra-meals.jpg"
+              alt="Banana-leaf dining table prepared at RUCHULU"
+              className="aspect-[4/3] rounded-3xl border border-[#354A35]/12 shadow-lg"
+              imgClassName="food-photo"
+              offset={18}
+            />
+            <div className="rounded-3xl bg-[#354A35] p-7 text-[#E5E8CE]">
+              <p className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.24em] text-[#E5E8CE]/80">
+                <Sparkles className="h-3.5 w-3.5" /> Dining Hours
+              </p>
+              <dl className="mt-4 space-y-3 text-sm text-[#E5E8CE]/85">
+                <div className="flex justify-between border-b border-[#E5E8CE]/15 pb-2">
+                  <dt>Morning Tiffins</dt>
+                  <dd>7:30 AM – 10:30 AM</dd>
+                </div>
+                <div className="flex justify-between border-b border-[#E5E8CE]/15 pb-2">
+                  <dt>Banana-Leaf Lunch</dt>
+                  <dd>12:00 PM – 3:30 PM</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt>Dinner Service</dt>
+                  <dd>6:30 PM – 10:30 PM</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          <div className="lg:col-span-7">
+            {confirmation ? (
+              <FadeUp className="rounded-3xl border border-[#354A35]/20 bg-[#FFFFFF] p-8 text-center shadow-lg sm:p-10">
+                <CheckCircle2 className="mx-auto h-14 w-14 text-[#789575]" />
+                <p className="mt-4 text-xs font-semibold uppercase tracking-[0.24em] text-[#789575]">
+                  Reservation Recorded ({confirmation.mode})
+                </p>
+                <h2 className="font-display mt-2 text-4xl font-semibold text-[#354A35]">
+                  {confirmation.reservation.confirmationCode}
+                </h2>
+                <p className="mt-3 text-sm text-[#4C5649]">
+                  We look forward to hosting <strong>{confirmation.reservation.guestName}</strong>{' '}
+                  (party of {confirmation.reservation.partySize}) on{' '}
+                  <strong>{confirmation.reservation.date}</strong> at{' '}
+                  <strong>{confirmation.reservation.time}</strong> —{' '}
+                  {confirmation.reservation.seatingZone}.
+                </p>
+                {confirmation.notice && (
+                  <p className="mt-4 rounded-xl bg-[#E5E8CE] p-3 text-xs text-[#292E27]">
+                    {confirmation.notice}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setConfirmation(null)}
+                  className="mt-7 rounded-full bg-[#354A35] px-6 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-[#E5E8CE] transition hover:bg-[#789575] hover:text-[#FFFFFF]"
+                >
+                  Make Another Reservation
+                </button>
+              </FadeUp>
+            ) : (
+              <form
+                onSubmit={handleSubmit}
+                className="space-y-5 rounded-3xl border border-[#354A35]/12 bg-[#FFFFFF] p-6 shadow-sm sm:p-8"
+              >
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="res-name" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
+                      Guest Name *
+                    </label>
+                    <input
+                      id="res-name"
+                      type="text"
+                      required
+                      value={guestName}
+                      onChange={(e) => setGuestName(e.target.value)}
+                      placeholder="Karthikeya Rao"
+                      className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-4 py-3 text-sm focus:border-[#354A35] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="res-phone" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
+                      Phone Number *
+                    </label>
+                    <input
+                      id="res-phone"
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      placeholder="+91 98480 00000"
+                      className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-4 py-3 text-sm focus:border-[#354A35] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="res-email" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
+                    Email Address *
+                  </label>
+                  <input
+                    id="res-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="guest@example.com"
+                    className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-4 py-3 text-sm focus:border-[#354A35] focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="res-date" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
+                      <Calendar className="h-3.5 w-3.5 text-[#789575]" /> Date *
+                    </label>
+                    <input
+                      id="res-date"
+                      type="date"
+                      required
+                      min={today}
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                      className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3 py-3 text-sm focus:border-[#354A35] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="res-time" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
+                      <Clock className="h-3.5 w-3.5 text-[#789575]" /> Time *
+                    </label>
+                    <select
+                      id="res-time"
+                      value={time}
+                      onChange={(e) => setTime(e.target.value)}
+                      className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3 py-3 text-sm focus:border-[#354A35] focus:outline-none"
+                    >
+                      {TIME_SLOTS.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="res-size" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
+                      <Users className="h-3.5 w-3.5 text-[#789575]" /> Guests *
+                    </label>
+                    <select
+                      id="res-size"
+                      value={partySize}
+                      onChange={(e) => setPartySize(Number(e.target.value))}
+                      className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3 py-3 text-sm focus:border-[#354A35] focus:outline-none"
+                    >
+                      {[1, 2, 3, 4, 5, 6, 8, 10, 12, 16].map((n) => (
+                        <option key={n} value={n}>
+                          {n} {n === 1 ? 'Guest' : 'Guests'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="res-zone" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
+                      Preferred Seating
+                    </label>
+                    <select
+                      id="res-zone"
+                      value={seatingZone}
+                      onChange={(e) => setSeatingZone(e.target.value)}
+                      className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-3 py-3 text-sm focus:border-[#354A35] focus:outline-none"
+                    >
+                      {SEATING_ZONES.map((z) => (
+                        <option key={z} value={z}>
+                          {z}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="res-occasion" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
+                      Occasion (optional)
+                    </label>
+                    <input
+                      id="res-occasion"
+                      type="text"
+                      value={occasion}
+                      onChange={(e) => setOccasion(e.target.value)}
+                      placeholder="Birthday, Family Lunch..."
+                      className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-4 py-3 text-sm focus:border-[#354A35] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="res-requests" className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#4C5649]">
+                    Special Requests / Dietary Notes
+                  </label>
+                  <textarea
+                    id="res-requests"
+                    rows={3}
+                    value={specialRequests}
+                    onChange={(e) => setSpecialRequests(e.target.value)}
+                    placeholder="Banana-leaf group feast, mild spice..."
+                    className="w-full rounded-xl border border-[#354A35]/18 bg-[#E5E8CE]/35 px-4 py-3 text-sm focus:border-[#354A35] focus:outline-none"
+                  />
+                </div>
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 rounded-xl border border-[#354A35]/30 bg-[#E5E8CE] p-3.5 text-sm text-[#292E27]"
+                  >
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#354A35]" />
+                    <span>{error}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full rounded-full bg-[#354A35] px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-[#E5E8CE] transition hover:bg-[#789575] hover:text-[#FFFFFF] disabled:opacity-55"
+                >
+                  {submitting ? 'Submitting Request...' : 'Request Table Reservation'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

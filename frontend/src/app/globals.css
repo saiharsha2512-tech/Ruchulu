@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-sage-ivory: #E5E8CE;
+  --color-sage-ivory-light: #EEF0DC;
+  --color-sage-ivory-soft: #DCE0C2;
+  --color-forest-sage: #789575;
+  --color-forest-sage-deep: #627E5F;
+  --color-dark-forest: #354A35;
+  --color-ink: #292E27;
+  --color-ink-muted: #4C5649;
+  --color-pure: #FFFFFF;
+
+  --font-serif: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-sans: var(--font-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --sage-ivory: #E5E8CE;
+  --sage-ivory-light: #EEF0DC;
+  --sage-ivory-soft: #D9DEC0;
+  --forest-sage: #789575;
+  --forest-sage-deep: #627E5F;
+  --dark-forest: #354A35;
+  --ink-text: #292E27;
+  --ink-muted: #4C5649;
+  --surface-white: #FFFFFF;
+}
+
+html {
+  background-color: var(--sage-ivory);
+  color: var(--ink-text);
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--sage-ivory);
+  color: var(--ink-text);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle paper grain over Pale Sage Ivory */
+.bg-sage-grain {
+  position: relative;
+}
+.bg-sage-grain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.04;
+  background-image: radial-gradient(rgba(53, 74, 53, 0.75) 0.5px, transparent 0.5px);
+  background-size: 5px 5px;
+}
+
+.font-display {
+  font-family: var(--font-serif);
+  letter-spacing: -0.015em;
+}
+
+.sage-divider {
+  height: 1px;
+  background: rgba(53, 74, 53, 0.16);
+}
+
+.sage-divider-light {
+  height: 1px;
+  background: rgba(229, 232, 206, 0.22);
+}
+
+.sage-card {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(53, 74, 53, 0.12);
+}
+
+/* Ensure food photographs ALWAYS stay naturally colourful — zero filters */
+.food-photo {
+  filter: none !important;
+}
+
+/* High-contrast accessible focus ring */
+:focus-visible {
+  outline: 2px solid #354A35;
+  outline-offset: 3px;
+}
+
+/* Minimal botanical scrollbar */
+::-webkit-scrollbar {
+  width: 9px;
+}
+::-webkit-scrollbar-track {
+  background: #E5E8CE;
+}
+::-webkit-scrollbar-thumb {
+  background: #789575;
+  border-radius: 999px;
+  border: 2px solid #E5E8CE;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #354A35;
+}
+
+/* Respect reduced motion globally */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes driftSlow {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-9px) rotate(3deg); }
+}
+
+.animate-drift {
+  animation: driftSlow 7.5s ease-in-out infinite;
+}
+
+.animate-drift-delayed {
+  animation: driftSlow 9.5s ease-in-out 1.4s infinite;
+}
