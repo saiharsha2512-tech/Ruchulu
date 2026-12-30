@@ -47,12 +47,20 @@ export function loadConfig() {
     ? process.env.FRONTEND_ORIGIN.split(',').map((s) => s.trim()).filter(Boolean)
     : ['http://localhost:3000', 'http://127.0.0.1:3000'];
 
+  const rawSameSite = (process.env.COOKIE_SAMESITE || (prod ? 'strict' : 'lax')).toLowerCase();
+  const cookieSameSite = ['strict', 'lax', 'none'].includes(rawSameSite) ? rawSameSite : 'lax';
+  // Browsers require Secure=true whenever SameSite=None
+  const cookieSecure =
+    prod || cookieSameSite === 'none' || process.env.COOKIE_SECURE === 'true';
+
   return {
     env,
     isProduction: prod,
     port: Number(process.env.PORT) || 5001,
     mongoUri: process.env.MONGODB_URI?.trim() || '',
+    mongoDbName: process.env.MONGODB_DB_NAME?.trim() || 'ruchulu',
     allowedOrigins,
+    frontendUrl: process.env.FRONTEND_URL?.trim() || allowedOrigins[0] || 'http://localhost:3000',
     admin: {
       email: adminEmail,
       passwordHash: adminPasswordHash,
@@ -64,8 +72,13 @@ export function loadConfig() {
       tokenSecret: process.env.CUSTOMER_TOKEN_SECRET?.trim() || DEV_CUSTOMER_SECRET,
       cookieName: 'ruchulu_customer_session',
     },
-    cookieSameSite: process.env.COOKIE_SAMESITE || (prod ? 'strict' : 'lax'),
-    cookieSecure: prod || process.env.COOKIE_SECURE === 'true',
+    cookieSameSite,
+    cookieSecure,
+    email: {
+      resendApiKey: process.env.RESEND_API_KEY?.trim() || '',
+      from: process.env.EMAIL_FROM?.trim() || '',
+      configured: Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim()),
+    },
     razorpay: {
       keyId: process.env.RAZORPAY_KEY_ID?.trim() || '',
       keySecret: process.env.RAZORPAY_KEY_SECRET?.trim() || '',

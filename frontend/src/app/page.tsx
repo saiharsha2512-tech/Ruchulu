@@ -15,13 +15,13 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { HeroSection } from '@/components/HeroSection';
+import { CulinaryJourney } from '@/components/CulinaryJourney';
 import {
   FadeUp,
   LUXURY_EASE,
   ParallaxImage,
   TextReveal,
 } from '@/components/MotionPrimitives';
-import { SampleModeBanner } from '@/components/SampleModeBanner';
 import { MagneticButton } from '@/components/three/InteractiveControls';
 import { SAMPLE_DISHES, SAMPLE_REGIONS } from '@/lib/sampleData';
 import { fetchDishes } from '@/lib/api';
@@ -132,11 +132,11 @@ export default function HomePage() {
               tiffin, and sweet shine.
             </p>
           </FadeUp>
-          <FadeUp delay={0.22} className="mt-8">
-            <SampleModeBanner />
-          </FadeUp>
         </div>
       </section>
+
+      {/* 3b. Scroll-driven Cinematic Andhra Culinary Journey */}
+      <CulinaryJourney />
 
       {/* 4. Signature Dishes Photography Showcase */}
       <section className="relative bg-[#FFFFFF] py-20 lg:py-28">

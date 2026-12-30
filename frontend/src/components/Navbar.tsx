@@ -107,9 +107,15 @@ export function Navbar() {
             >
               <ShoppingBag className="h-4 w-4" />
               <span className="hidden xl:inline">Tray</span>
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#789575] px-1.5 text-[11px] font-bold text-[#FFFFFF]">
+              <motion.span
+                key={totalCount}
+                initial={{ scale: 1.45 }}
+                animate={{ scale: 1 }}
+                transition={{ type: 'spring', stiffness: 480, damping: 18 }}
+                className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#789575] px-1.5 text-[11px] font-bold text-[#FFFFFF]"
+              >
                 {totalCount}
-              </span>
+              </motion.span>
             </button>
 
             <button
@@ -135,18 +141,24 @@ export function Navbar() {
             className="fixed inset-x-0 top-20 z-40 border-b border-[#E5E8CE]/15 bg-[#354A35] px-6 py-8 text-[#E5E8CE] shadow-2xl lg:hidden"
           >
             <nav className="flex flex-col gap-3.5" aria-label="Mobile Navigation">
-              {NAV_LINKS.map((link) => {
+              {NAV_LINKS.map((link, idx) => {
                 const active = pathname === link.href;
                 return (
-                  <Link
+                  <motion.div
                     key={link.href}
-                    href={link.href}
-                    className={`font-display text-2xl tracking-wide transition-colors ${
-                      active ? 'text-[#FFFFFF] underline underline-offset-4' : 'text-[#E5E8CE]/85 hover:text-[#FFFFFF]'
-                    }`}
+                    initial={{ opacity: 0, x: -12 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ delay: idx * 0.035, duration: 0.25 }}
                   >
-                    {link.label}
-                  </Link>
+                    <Link
+                      href={link.href}
+                      className={`font-display block text-2xl tracking-wide transition-colors ${
+                        active ? 'text-[#FFFFFF] underline underline-offset-4' : 'text-[#E5E8CE]/85 hover:text-[#FFFFFF]'
+                      }`}
+                    >
+                      {link.label}
+                    </Link>
+                  </motion.div>
                 );
               })}
               <div className="sage-divider-light my-2" />

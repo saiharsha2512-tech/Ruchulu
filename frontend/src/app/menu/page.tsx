@@ -8,7 +8,6 @@ import { ANDHRA_REGIONS, DISH_CATEGORIES, SAMPLE_DISHES } from '@/lib/sampleData
 import { fetchDishes } from '@/lib/api';
 import type { AndhraRegion, Dish, DishCategory } from '@/lib/types';
 import { DishCard } from '@/components/DishCard';
-import { SampleModeBanner } from '@/components/SampleModeBanner';
 import { FadeUp, TextReveal } from '@/components/MotionPrimitives';
 
 function MenuContent() {
@@ -87,10 +86,6 @@ function MenuContent() {
               dietary preference, or spice level. Prices shown are editable sample prices.
             </p>
           </FadeUp>
-        </div>
-
-        <div className="mt-8">
-          <SampleModeBanner />
         </div>
 
         {/* Filter bar */}

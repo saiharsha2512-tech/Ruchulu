@@ -1,9 +1,10 @@
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import { getDbMode } from './config/db.js';
+import { getDbInfo } from './config/db.js';
 import { getConfig } from './config/env.js';
 import {
+  csrfProtection,
   generalApiLimiter,
   safeRequestLogger,
   securityHeaders,
@@ -44,15 +45,19 @@ export function createApp() {
       },
     })
   );
-  app.use('/api', generalApiLimiter);
+  app.use('/api', generalApiLimiter, csrfProtection);
 
   app.get('/api/health', (_req, res) => {
+    const db = getDbInfo();
     res.json({
       status: 'ok',
       service: 'RUCHULU REST API',
-      mode: getDbMode(),
+      mode: db.mode,
+      databaseConnected: db.connected,
+      databaseName: db.databaseName,
       razorpayConfigured: cfg.razorpay.configured,
       adminConfigured: cfg.admin.configured,
+      emailConfigured: cfg.email.configured,
       timestamp: new Date().toISOString(),
     });
   });

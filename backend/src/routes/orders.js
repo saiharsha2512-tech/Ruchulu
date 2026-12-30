@@ -288,6 +288,22 @@ router.post('/razorpay/verify', optionalCustomer, async (req, res) => {
 
     if (!order) return res.status(404).json({ error: 'Matching order not found.' });
 
+    // Authoritatively verify payment amount, currency, order ID, and status with Razorpay API
+    const rzp = getRazorpayClient();
+    const payment = await rzp.payments.fetch(razorpayPaymentId);
+    const expectedAmountPaise = Math.round(Number(order.total) * 100);
+    if (
+      !payment ||
+      payment.order_id !== razorpayOrderId ||
+      Number(payment.amount) !== expectedAmountPaise ||
+      String(payment.currency || '').toUpperCase() !== 'INR' ||
+      !['captured', 'authorized'].includes(String(payment.status || '').toLowerCase())
+    ) {
+      return res.status(400).json({
+        error: 'Payment verification mismatch (status, amount, currency, or order ID). Order was NOT marked paid.',
+      });
+    }
+
     order.paymentStatus = 'paid';
     order.razorpayPaymentId = razorpayPaymentId;
     order.razorpaySignatureVerified = true;
@@ -353,6 +369,12 @@ router.post('/razorpay/webhook', async (req, res) => {
     if (eventId) order.processedWebhookEventIds.push(eventId);
 
     if (event === 'payment.captured') {
+      const expectedAmountPaise = Math.round(Number(order.total) * 100);
+      const amountMatches = Number(entity?.amount) === expectedAmountPaise;
+      const currencyMatches = String(entity?.currency || '').toUpperCase() === 'INR';
+      if (!amountMatches || !currencyMatches) {
+        return res.status(400).json({ error: 'Webhook payment amount or currency mismatch.' });
+      }
       order.paymentStatus = 'paid';
       order.razorpayPaymentId = cleanString(entity?.id || '', 128);
       order.razorpaySignatureVerified = true;

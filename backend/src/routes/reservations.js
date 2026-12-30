@@ -37,6 +37,26 @@ const SEATING_ZONES = [
   'Courtyard Terrace',
 ];
 
+// Per-(date, time) mutex to serialize concurrent reservation bookings and prevent race overbooking
+const slotLocks = new Map();
+async function withSlotLock(key, fn) {
+  const previous = slotLocks.get(key) || Promise.resolve();
+  let release;
+  const next = new Promise((resolve) => {
+    release = resolve;
+  });
+  slotLocks.set(key, previous.then(() => next));
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (slotLocks.get(key) === next) {
+      slotLocks.delete(key);
+    }
+  }
+}
+
 async function getBookedSeats(date, time) {
   const mode = getDbMode();
   const rows =
@@ -118,50 +138,52 @@ router.post('/', optionalCustomer, async (req, res) => {
     }
 
     const capacity = getConfig().reservations.capacityPerSlot;
-    const booked = await getBookedSeats(date, time);
-    if (booked + partySize > capacity) {
-      return res.status(409).json({
-        error: `Only ${Math.max(0, capacity - booked)} seats remain for ${time} on ${date}. Please choose another slot.`,
+    return await withSlotLock(`${date}::${time}`, async () => {
+      const booked = await getBookedSeats(date, time);
+      if (booked + partySize > capacity) {
+        return res.status(409).json({
+          error: `Only ${Math.max(0, capacity - booked)} seats remain for ${time} on ${date}. Please choose another slot.`,
+        });
+      }
+
+      const confirmationCode = generateConfirmationCode();
+      const mode = getDbMode();
+      const nowIso = new Date().toISOString();
+
+      const payload = {
+        confirmationCode,
+        customerId: req.customer?.sub || null,
+        guestName,
+        email,
+        phone,
+        date,
+        time,
+        partySize,
+        seatingZone,
+        occasion,
+        specialRequests,
+        status: 'requested',
+        statusHistory: [{ status: 'requested', note: 'Booking requested', at: nowIso }],
+        isTestReservation: mode !== 'mongodb',
+      };
+
+      if (mode === 'mongodb') {
+        const reservation = await Reservation.create(payload);
+        return res.status(201).json({ mode, reservation });
+      }
+
+      const newRes = {
+        _id: memoryStore.makeId('res'),
+        ...payload,
+        createdAt: nowIso,
+      };
+      memoryStore.reservations.unshift(newRes);
+      return res.status(201).json({
+        mode,
+        reservation: newRes,
+        notice:
+          'Local dev mode: reservation stored in temporary server memory (configure MONGODB_URI for Atlas persistence).',
       });
-    }
-
-    const confirmationCode = generateConfirmationCode();
-    const mode = getDbMode();
-    const nowIso = new Date().toISOString();
-
-    const payload = {
-      confirmationCode,
-      customerId: req.customer?.sub || null,
-      guestName,
-      email,
-      phone,
-      date,
-      time,
-      partySize,
-      seatingZone,
-      occasion,
-      specialRequests,
-      status: 'requested',
-      statusHistory: [{ status: 'requested', note: 'Booking requested', at: nowIso }],
-      isTestReservation: mode !== 'mongodb',
-    };
-
-    if (mode === 'mongodb') {
-      const reservation = await Reservation.create(payload);
-      return res.status(201).json({ mode, reservation });
-    }
-
-    const newRes = {
-      _id: memoryStore.makeId('res'),
-      ...payload,
-      createdAt: nowIso,
-    };
-    memoryStore.reservations.unshift(newRes);
-    return res.status(201).json({
-      mode,
-      reservation: newRes,
-      notice:
-        'Local dev mode: reservation stored in temporary server memory (configure MONGODB_URI for Atlas persistence).',
     });
   } catch {
     return res.status(400).json({ error: 'Failed to create reservation.' });

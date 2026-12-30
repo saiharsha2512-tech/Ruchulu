@@ -1,8 +1,9 @@
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
+import { getConfig } from '../config/env.js';
 
 export const securityHeaders = helmet({
-  contentSecurityPolicy: false, // Frontend serves its own CSP headers; API returns JSON
+  contentSecurityPolicy: false,
   crossOriginResourcePolicy: { policy: 'cross-origin' },
 });
 
@@ -29,6 +30,41 @@ export const trackingLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many tracking requests. Please try again shortly.' },
 });
+
+/**
+ * CSRF protection for cookie-authenticated state-changing browser requests.
+ * Checks exact Origin (or Referer origin) against the configured CORS allowlist.
+ * Skips safe methods (GET/HEAD/OPTIONS) and signed Razorpay webhooks.
+ */
+export function csrfProtection(req, res, next) {
+  const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
+  if (safeMethods.has(req.method)) return next();
+  if (req.path === '/orders/razorpay/webhook' || req.originalUrl?.includes('/razorpay/webhook')) {
+    return next();
+  }
+
+  const originHeader = req.headers.origin;
+  const refererHeader = req.headers.referer;
+  if (!originHeader && !refererHeader) {
+    // Allow non-browser server-to-server / supertest calls without Origin header
+    return next();
+  }
+
+  const cfg = getConfig();
+  let candidateOrigin = originHeader || '';
+  if (!candidateOrigin && refererHeader) {
+    try {
+      candidateOrigin = new URL(refererHeader).origin;
+    } catch {
+      return res.status(403).json({ error: 'Invalid request origin.' });
+    }
+  }
+
+  if (!cfg.allowedOrigins.includes(candidateOrigin)) {
+    return res.status(403).json({ error: 'Cross-site request blocked by CSRF policy.' });
+  }
+  return next();
+}
 
 export function safeRequestLogger(req, res, next) {
   if (process.env.NODE_ENV === 'test') return next();

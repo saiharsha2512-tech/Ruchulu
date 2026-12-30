@@ -44,7 +44,6 @@ import type {
   OrderRecord,
   ReservationRecord,
 } from '@/lib/types';
-import { SampleModeBanner } from '@/components/SampleModeBanner';
 
 const ORDER_STATUSES: OrderRecord['status'][] = [
   'pending',
@@ -338,10 +337,6 @@ export default function AdminPage() {
               Sign Out
             </button>
           </div>
-        </div>
-
-        <div className="mt-6">
-          <SampleModeBanner compact />
         </div>
 
         {/* Summary KPI Strip */}

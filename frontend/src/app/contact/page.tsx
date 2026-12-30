@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, Mail, MapPin, Phone } from 'lucide-react';
 import { submitContact } from '@/lib/api';
-import { SampleModeBanner } from '@/components/SampleModeBanner';
 import { FadeUp, TextReveal } from '@/components/MotionPrimitives';
 
 export default function ContactPage() {
@@ -58,10 +57,6 @@ export default function ContactPage() {
               Send us a note below.
             </p>
           </FadeUp>
-        </div>
-
-        <div className="mt-8">
-          <SampleModeBanner />
         </div>
 
         <div className="mt-12 grid gap-10 lg:grid-cols-12">

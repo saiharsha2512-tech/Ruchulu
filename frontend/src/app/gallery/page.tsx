@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { Expand, X } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ChevronLeft, ChevronRight, Expand, X } from 'lucide-react';
 import { FadeUp, LUXURY_EASE, TextReveal } from '@/components/MotionPrimitives';
 import { PerspectiveTiltCard } from '@/components/three/InteractiveControls';
 
@@ -24,7 +25,7 @@ const GALLERY_ITEMS: GalleryItem[] = [
   { id: 'g5', title: 'Kodi Vepudu', region: 'Krishna-Guntur', category: 'Curries & Seafood', src: '/images/kodi-vepudu.jpg', caption: 'Fiery dry-roasted chicken caramelized with pepper, shallots, and curry leaves.' },
   { id: 'g6', title: 'Gutti Vankaya', region: 'Krishna-Guntur', category: 'Feasts', src: '/images/gutti-vankaya.jpg', caption: 'Tender baby brinjals stuffed with roasted peanut, sesame, and coconut masala.', tall: true },
   { id: 'g7', title: 'Pesarattu & Chutney', region: 'Godavari', category: 'Tiffins & Snacks', src: '/images/pesarattu.jpg', caption: 'Crisp whole green-gram crepe paired with ginger chutney and fresh onions.' },
-  { id: 'g8', title: 'Andhra Combo & Pickles', region: 'Coastal Andhra', category: 'Feasts', src: '/images/avakaya.jpg', caption: 'Traditional Andhra accompaniments and sun-cured pickle traditions.' },
+  { id: 'g8', title: 'Guntur Red Chillies', region: 'Krishna-Guntur', category: 'Feasts', src: '/images/guntur-chillies.jpg', caption: 'Vibrant sun-dried Guntur chillies prized for aroma, crimson colour, and warmth.' },
   { id: 'g9', title: 'Bendakaya Fry', region: 'North Andhra', category: 'Feasts', src: '/images/bendakaya-fry.jpg', caption: 'Crisp golden spiced okra tossed with aromatics and roasted nuts.' },
   { id: 'g10', title: 'Pulihora', region: 'North Andhra', category: 'Feasts', src: '/images/pulihora.jpg', caption: 'Turmeric tamarind rice studded with crisp peanuts, lentils, and red chillies.' },
   { id: 'g11', title: 'Festive Andhra Sweets', region: 'Godavari', category: 'Sweets & Drinks', src: '/images/andhra-sweets.jpg', caption: 'Traditional festive rice-and-jaggery confections crafted with ghee.' },
@@ -38,18 +39,41 @@ const CATEGORIES = ['All', 'Feasts', 'Curries & Seafood', 'Tiffins & Snacks', 'S
 
 export default function GalleryPage() {
   const [filter, setFilter] = useState<(typeof CATEGORIES)[number]>('All');
-  const [selected, setSelected] = useState<GalleryItem | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const prefersReduced = useReducedMotion();
 
   const visible =
     filter === 'All' ? GALLERY_ITEMS : GALLERY_ITEMS.filter((i) => i.category === filter);
 
+  const selected = selectedIndex !== null ? visible[selectedIndex] ?? null : null;
+
+  const closeLightbox = useCallback(() => {
+    setSelectedIndex(null);
+    window.setTimeout(() => lastTriggerRef.current?.focus(), 0);
+  }, []);
+
+  const showPrev = useCallback(() => {
+    setSelectedIndex((idx) => (idx === null ? null : (idx - 1 + visible.length) % visible.length));
+  }, [visible.length]);
+
+  const showNext = useCallback(() => {
+    setSelectedIndex((idx) => (idx === null ? null : (idx + 1) % visible.length));
+  }, [visible.length]);
+
   useEffect(() => {
+    if (selectedIndex === null) return;
+    closeBtnRef.current?.focus();
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelected(null);
+      if (e.key === 'Escape') closeLightbox();
+      if (e.key === 'ArrowLeft') showPrev();
+      if (e.key === 'ArrowRight') showNext();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [selectedIndex, closeLightbox, showPrev, showNext]);
 
   return (
     <div className="bg-[#E5E8CE] pt-28 pb-24 text-[#292E27]">
@@ -68,7 +92,7 @@ export default function GalleryPage() {
           <FadeUp delay={0.14}>
             <p className="mt-4 text-base text-[#4C5649]">
               Naturally vibrant photography of our feasts, coastal seafood, tiffins, and festive
-              sweets. Click any frame to inspect in full view.
+              sweets. Click any frame — use arrow keys or buttons to navigate.
             </p>
           </FadeUp>
         </div>
@@ -80,7 +104,10 @@ export default function GalleryPage() {
               <button
                 key={cat}
                 type="button"
-                onClick={() => setFilter(cat)}
+                onClick={() => {
+                  setSelectedIndex(null);
+                  setFilter(cat);
+                }}
                 className={`relative rounded-full px-5 py-2 text-xs font-semibold uppercase tracking-[0.14em] transition-colors ${
                   active ? 'text-[#E5E8CE]' : 'border border-[#354A35]/20 bg-[#FFFFFF] text-[#354A35] hover:border-[#354A35]'
                 }`}
@@ -100,28 +127,33 @@ export default function GalleryPage() {
 
         <motion.div layout className="mt-12 columns-1 gap-6 space-y-6 sm:columns-2 lg:columns-3">
           <AnimatePresence>
-            {visible.map((item) => (
+            {visible.map((item, idx) => (
               <motion.div
                 layout
                 key={item.id}
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, scale: 0.96 }}
-                transition={{ duration: 0.4, ease: LUXURY_EASE }}
+                transition={{ duration: 0.38, ease: LUXURY_EASE }}
                 className="break-inside-avoid"
               >
                 <PerspectiveTiltCard maxTilt={4}>
                   <button
                     type="button"
-                    onClick={() => setSelected(item)}
+                    onClick={(e) => {
+                      lastTriggerRef.current = e.currentTarget;
+                      setSelectedIndex(idx);
+                    }}
                     className="group relative block w-full overflow-hidden rounded-2xl border border-[#354A35]/12 bg-[#FFFFFF] text-left shadow-[0_14px_34px_rgba(53,74,53,0.1)]"
                   >
-                    <div className={item.tall ? 'aspect-[4/5]' : 'aspect-[4/3]'}>
-                      <img
+                    <div className={`relative ${item.tall ? 'aspect-[4/5]' : 'aspect-[4/3]'}`}>
+                      <Image
                         src={item.src}
                         alt={`${item.title} — ${item.region}`}
-                        className="food-photo h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-107"
-                        loading="lazy"
+                        fill
+                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                        className="food-photo object-cover transition-transform duration-700 ease-out group-hover:scale-107"
+                        loading={idx < 3 ? 'eager' : 'lazy'}
                       />
                     </div>
                     <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#292E27]/85 via-[#292E27]/30 to-transparent p-5 text-[#FFFFFF]">
@@ -141,8 +173,9 @@ export default function GalleryPage() {
         </motion.div>
       </section>
 
+      {/* Accessible Lightbox with crossfade + arrow keyboard navigation */}
       <AnimatePresence>
-        {selected && (
+        {selected && selectedIndex !== null && (
           <motion.div
             role="dialog"
             aria-modal="true"
@@ -150,40 +183,88 @@ export default function GalleryPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setSelected(null)}
-            className="fixed inset-0 z-[90] flex items-center justify-center bg-[#292E27]/85 p-4 backdrop-blur-sm sm:p-8"
+            onClick={closeLightbox}
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-[#292E27]/88 p-4 backdrop-blur-sm sm:p-8"
           >
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                showPrev();
+              }}
+              aria-label="Previous photograph"
+              className="absolute left-3 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-[#E5E8CE]/90 text-[#354A35] shadow-lg transition hover:bg-[#FFFFFF] sm:left-6"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+
             <motion.div
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
+              initial={prefersReduced ? false : { opacity: 0, scale: 0.94, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.35, ease: LUXURY_EASE }}
+              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
+              transition={{ duration: 0.32, ease: LUXURY_EASE }}
               onClick={(e) => e.stopPropagation()}
               className="relative max-h-[90vh] w-full max-w-4xl overflow-hidden rounded-3xl border border-[#E5E8CE]/25 bg-[#354A35] text-[#E5E8CE] shadow-2xl"
             >
               <button
+                ref={closeBtnRef}
                 type="button"
-                onClick={() => setSelected(null)}
+                onClick={closeLightbox}
                 aria-label="Close lightbox"
-                className="absolute top-4 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-[#E5E8CE] text-[#354A35] transition hover:bg-[#FFFFFF]"
+                className="absolute top-4 right-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-[#E5E8CE] text-[#354A35] transition hover:bg-[#FFFFFF]"
               >
                 <X className="h-5 w-5" />
               </button>
-              <img
-                src={selected.src}
-                alt={selected.title}
-                className="food-photo max-h-[68vh] w-full object-cover"
-              />
-              <div className="p-6 sm:p-8">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#E5E8CE]/75">
-                  {selected.region} &bull; {selected.category}
-                </p>
-                <h2 className="font-display mt-1 text-3xl font-semibold text-[#FFFFFF]">
-                  {selected.title}
-                </h2>
-                <p className="mt-2 text-sm text-[#E5E8CE]/85">{selected.caption}</p>
+
+              <div className="relative aspect-[16/10] w-full bg-[#292E27]">
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={selected.id}
+                    initial={prefersReduced ? false : { opacity: 0, scale: 1.04 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={prefersReduced ? undefined : { opacity: 0, scale: 0.98 }}
+                    transition={{ duration: 0.3, ease: LUXURY_EASE }}
+                    className="relative h-full w-full"
+                  >
+                    <Image
+                      src={selected.src}
+                      alt={selected.title}
+                      fill
+                      sizes="(max-width: 1024px) 95vw, 896px"
+                      className="food-photo object-cover"
+                      priority
+                    />
+                  </motion.div>
+                </AnimatePresence>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-4 p-6 sm:p-8">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-[#E5E8CE]/75">
+                    {selected.region} &bull; {selected.category}
+                  </p>
+                  <h2 className="font-display mt-1 text-3xl font-semibold text-[#FFFFFF]">
+                    {selected.title}
+                  </h2>
+                  <p className="mt-2 text-sm text-[#E5E8CE]/85">{selected.caption}</p>
+                </div>
+                <span className="text-xs font-medium uppercase tracking-[0.2em] text-[#E5E8CE]/70">
+                  {selectedIndex + 1} / {visible.length}
+                </span>
               </div>
             </motion.div>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                showNext();
+              }}
+              aria-label="Next photograph"
+              className="absolute right-3 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-[#E5E8CE]/90 text-[#354A35] shadow-lg transition hover:bg-[#FFFFFF] sm:right-6"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
           </motion.div>
         )}
       </AnimatePresence>

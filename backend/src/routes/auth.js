@@ -22,6 +22,7 @@ import {
   sha256,
   validateStrongPassword,
 } from '../utils/validation.js';
+import { sendPasswordResetEmail } from '../utils/mailer.js';
 
 const router = Router();
 
@@ -223,16 +224,21 @@ router.post('/forgot-password', authLimiter, async (req, res) => {
       }
     }
 
-    // Never reveal whether an email exists in production
+    // Never reveal whether an email exists in production or expose reset tokens in production
     const payload = {
       ok: true,
       message:
-        'If an account exists for that email, password reset instructions have been prepared.',
+        'If an account exists for that email, password reset instructions have been sent.',
     };
-    if (!cfg.isProduction && found) {
-      payload.devResetNotice =
-        'Email delivery is not configured in local dev mode. Use the temporary reset code below to test recovery.';
-      payload.devResetToken = rawToken;
+
+    if (found) {
+      const resetUrl = `${cfg.frontendUrl}/forgot-password?email=${encodeURIComponent(email)}&token=${encodeURIComponent(rawToken)}`;
+      const emailResult = await sendPasswordResetEmail({ toEmail: email, resetUrl });
+      if (!emailResult.sent && !cfg.isProduction) {
+        payload.devResetNotice =
+          'Resend email delivery is not configured in local dev mode. Use the temporary reset code below to test recovery.';
+        payload.devResetToken = rawToken;
+      }
     }
     return res.json(payload);
   } catch {

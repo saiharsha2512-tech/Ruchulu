@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
-import { ArrowRight, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 
 export function CartDrawer() {
@@ -98,11 +99,15 @@ export function CartDrawer() {
                         exit={{ opacity: 0, x: 20 }}
                         className="flex gap-3.5 rounded-2xl border border-[#354A35]/10 bg-[#FFFFFF] p-3"
                       >
-                        <img
-                          src={dish.image}
-                          alt={dish.name}
-                          className="food-photo h-18 w-18 shrink-0 rounded-xl object-cover"
-                        />
+                        <div className="relative h-18 w-18 shrink-0 overflow-hidden rounded-xl bg-[#DCE0C2]">
+                          <Image
+                            src={dish.image}
+                            alt={dish.name}
+                            fill
+                            sizes="72px"
+                            className="food-photo object-cover"
+                          />
+                        </div>
                         <div className="flex flex-1 flex-col justify-between">
                           <div className="flex items-start justify-between gap-2">
                             <div>
@@ -132,9 +137,15 @@ export function CartDrawer() {
                               >
                                 <Minus className="h-3 w-3" />
                               </button>
-                              <span className="min-w-4 text-center text-xs font-semibold">
+                              <motion.span
+                                key={quantity}
+                                initial={{ scale: 1.35 }}
+                                animate={{ scale: 1 }}
+                                transition={{ type: 'spring', stiffness: 450, damping: 20 }}
+                                className="min-w-4 text-center text-xs font-semibold"
+                              >
                                 {quantity}
-                              </span>
+                              </motion.span>
                               <button
                                 type="button"
                                 onClick={() => updateQuantity(dish.slug, quantity + 1)}
@@ -207,12 +218,14 @@ export function CartDrawer() {
           <motion.div
             role="status"
             aria-live="polite"
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 16 }}
-            className="fixed bottom-6 left-1/2 z-[90] -translate-x-1/2 rounded-full bg-[#354A35] px-5 py-2.5 text-xs font-medium tracking-wide text-[#E5E8CE] shadow-xl"
+            initial={{ opacity: 0, y: 24, scale: 0.94 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+            className="fixed bottom-6 left-1/2 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#E5E8CE]/20 bg-[#354A35] px-5 py-2.5 text-xs font-medium tracking-wide text-[#E5E8CE] shadow-2xl"
           >
-            {toastMessage}
+            <CheckCircle2 className="h-4 w-4 text-[#E5E8CE]" />
+            <span>{toastMessage}</span>
           </motion.div>
         )}
       </AnimatePresence>

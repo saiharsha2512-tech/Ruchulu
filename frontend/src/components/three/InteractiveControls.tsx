@@ -1,9 +1,20 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
 
-/** Subtle 3D perspective hover tilt wrapper for dish cards and editorial tiles */
+function useCanHoverPointer() {
+  const [canHover, setCanHover] = useState(false);
+  useEffect(() => {
+    setCanHover(window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+  }, []);
+  return canHover;
+}
+
+/**
+ * GPU-accelerated 3D perspective hover tilt using MotionValues (zero React re-renders on mousemove).
+ * Automatically disabled on touch devices and when prefers-reduced-motion is enabled.
+ */
 export function PerspectiveTiltCard({
   children,
   className = '',
@@ -15,24 +26,25 @@ export function PerspectiveTiltCard({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const prefersReduced = useReducedMotion();
-  const [transform, setTransform] = useState({ rotateX: 0, rotateY: 0, sheenX: 50, sheenY: 50, active: false });
+  const canHover = useCanHoverPointer();
+
+  const rawX = useMotionValue(0);
+  const rawY = useMotionValue(0);
+  const rotateX = useSpring(rawX, { stiffness: 260, damping: 24, mass: 0.55 });
+  const rotateY = useSpring(rawY, { stiffness: 260, damping: 24, mass: 0.55 });
 
   function handleMove(e: React.MouseEvent<HTMLDivElement>) {
-    if (prefersReduced || !ref.current) return;
+    if (prefersReduced || !canHover || !ref.current) return;
     const rect = ref.current.getBoundingClientRect();
     const px = (e.clientX - rect.left) / rect.width;
     const py = (e.clientY - rect.top) / rect.height;
-    setTransform({
-      rotateX: (0.5 - py) * maxTilt * 2,
-      rotateY: (px - 0.5) * maxTilt * 2,
-      sheenX: px * 100,
-      sheenY: py * 100,
-      active: true,
-    });
+    rawX.set((0.5 - py) * maxTilt * 2);
+    rawY.set((px - 0.5) * maxTilt * 2);
   }
 
   function handleLeave() {
-    setTransform((prev) => ({ ...prev, rotateX: 0, rotateY: 0, active: false }));
+    rawX.set(0);
+    rawY.set(0);
   }
 
   return (
@@ -44,34 +56,20 @@ export function PerspectiveTiltCard({
       className={className}
     >
       <motion.div
-        animate={{
-          rotateX: transform.rotateX,
-          rotateY: transform.rotateY,
-        }}
-        transition={{ type: 'spring', stiffness: 260, damping: 24, mass: 0.6 }}
-        style={{ transformStyle: 'preserve-3d' }}
-        className="relative h-full w-full"
+        style={{ rotateX, rotateY, transformStyle: 'preserve-3d' }}
+        className="relative h-full w-full will-change-transform"
       >
         {children}
-        {transform.active && !prefersReduced && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-2xl transition-opacity duration-300"
-            style={{
-              background: `radial-gradient(circle at ${transform.sheenX}% ${transform.sheenY}%, rgba(255,255,255,0.22), transparent 55%)`,
-            }}
-          />
-        )}
       </motion.div>
     </div>
   );
 }
 
-/** Magnetic cursor-pull button wrapper for key CTAs */
+/** GPU-accelerated magnetic cursor-pull button wrapper (zero re-renders on pointer move) */
 export function MagneticButton({
   children,
   className = '',
-  strength = 0.24,
+  strength = 0.22,
 }: {
   children: React.ReactNode;
   className?: string;
@@ -79,25 +77,32 @@ export function MagneticButton({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const prefersReduced = useReducedMotion();
-  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const canHover = useCanHoverPointer();
+
+  const rawX = useMotionValue(0);
+  const rawY = useMotionValue(0);
+  const x = useSpring(rawX, { stiffness: 280, damping: 20, mass: 0.45 });
+  const y = useSpring(rawY, { stiffness: 280, damping: 20, mass: 0.45 });
 
   function onMove(e: React.MouseEvent<HTMLDivElement>) {
-    if (prefersReduced || !ref.current) return;
+    if (prefersReduced || !canHover || !ref.current) return;
     const rect = ref.current.getBoundingClientRect();
-    setPos({
-      x: (e.clientX - (rect.left + rect.width / 2)) * strength,
-      y: (e.clientY - (rect.top + rect.height / 2)) * strength,
-    });
+    rawX.set((e.clientX - (rect.left + rect.width / 2)) * strength);
+    rawY.set((e.clientY - (rect.top + rect.height / 2)) * strength);
+  }
+
+  function onLeave() {
+    rawX.set(0);
+    rawY.set(0);
   }
 
   return (
     <motion.div
       ref={ref}
       onMouseMove={onMove}
-      onMouseLeave={() => setPos({ x: 0, y: 0 })}
-      animate={{ x: pos.x, y: pos.y }}
-      transition={{ type: 'spring', stiffness: 280, damping: 20, mass: 0.5 }}
-      className={`inline-block ${className}`}
+      onMouseLeave={onLeave}
+      style={{ x, y }}
+      className={`inline-block will-change-transform ${className}`}
     >
       {children}
     </motion.div>

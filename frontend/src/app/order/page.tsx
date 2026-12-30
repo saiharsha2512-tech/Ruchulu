@@ -23,7 +23,6 @@ import {
   trackOrder,
   verifyRazorpayPayment,
 } from '@/lib/api';
-import { SampleModeBanner } from '@/components/SampleModeBanner';
 import { FadeUp, TextReveal } from '@/components/MotionPrimitives';
 import type { OrderRecord, PublicTrackingOrder } from '@/lib/types';
 
@@ -225,10 +224,6 @@ export default function OrderPage() {
               )}
             </p>
           </FadeUp>
-        </div>
-
-        <div className="mt-8">
-          <SampleModeBanner />
         </div>
 
         {/* Secure Token-Based Order Status Lookup */}

@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, Calendar, CheckCircle2, Clock, Sparkles, Users } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { AlertCircle, Calendar, Clock, Sparkles, Users } from 'lucide-react';
 import { fetchReservationAvailability, submitReservation } from '@/lib/api';
 import { useCustomerAuth } from '@/context/CustomerAuthContext';
-import { SampleModeBanner } from '@/components/SampleModeBanner';
 import { FadeUp, ParallaxImage, TextReveal } from '@/components/MotionPrimitives';
 import type { AvailabilitySlot, ReservationRecord } from '@/lib/types';
 
@@ -62,11 +62,12 @@ export default function ReservationsPage() {
     fetchReservationAvailability(date)
       .then((res) => {
         setSlots(res.slots);
-        const currentOk = res.slots.find((s) => s.time === time && s.available);
-        if (!currentOk) {
+        setTime((currentTime) => {
+          const currentOk = res.slots.find((s) => s.time === currentTime && s.available);
+          if (currentOk) return currentTime;
           const firstAvail = res.slots.find((s) => s.available);
-          if (firstAvail) setTime(firstAvail.time);
-        }
+          return firstAvail ? firstAvail.time : currentTime;
+        });
       })
       .catch(() => setSlots([]))
       .finally(() => setLoadingSlots(false));
@@ -122,10 +123,6 @@ export default function ReservationsPage() {
           </FadeUp>
         </div>
 
-        <div className="mt-8">
-          <SampleModeBanner />
-        </div>
-
         <div className="mt-12 grid gap-10 lg:grid-cols-12 lg:items-start">
           <div className="space-y-6 lg:col-span-5">
             <ParallaxImage
@@ -157,21 +154,53 @@ export default function ReservationsPage() {
           </div>
 
           <div className="lg:col-span-7">
+            <AnimatePresence mode="wait">
             {confirmation ? (
-              <FadeUp className="rounded-3xl border border-[#354A35]/20 bg-[#FFFFFF] p-8 text-center shadow-lg sm:p-10">
-                <CheckCircle2 className="mx-auto h-14 w-14 text-[#789575]" />
+              <motion.div
+                key="confirmation"
+                initial={{ opacity: 0, scale: 0.96, y: 14 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                className="rounded-3xl border border-[#354A35]/20 bg-[#FFFFFF] p-8 text-center shadow-lg sm:p-10"
+              >
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#E5E8CE]">
+                  <svg viewBox="0 0 40 40" className="h-10 w-10" fill="none" aria-hidden="true">
+                    <motion.path
+                      d="M9 21L16.5 28.5L31 12"
+                      stroke="#354A35"
+                      strokeWidth="3"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      initial={{ pathLength: 0 }}
+                      animate={{ pathLength: 1 }}
+                      transition={{ duration: 0.6, delay: 0.15, ease: 'easeOut' }}
+                    />
+                  </svg>
+                </div>
                 <p className="mt-4 text-xs font-semibold uppercase tracking-[0.24em] text-[#789575]">
                   Reservation Recorded ({confirmation.mode})
                 </p>
                 <h2 className="font-display mt-2 text-4xl font-semibold text-[#354A35]">
                   {confirmation.reservation.confirmationCode}
                 </h2>
-                <p className="mt-3 text-sm text-[#4C5649]">
-                  We look forward to hosting <strong>{confirmation.reservation.guestName}</strong>{' '}
-                  (party of {confirmation.reservation.partySize}) on{' '}
-                  <strong>{confirmation.reservation.date}</strong> at{' '}
-                  <strong>{confirmation.reservation.time}</strong> —{' '}
-                  {confirmation.reservation.seatingZone}.
+                <div className="mx-auto mt-5 grid max-w-md grid-cols-3 gap-3 rounded-2xl bg-[#E5E8CE]/60 p-4 text-xs">
+                  <div>
+                    <p className="uppercase tracking-wider text-[#4C5649]">Date</p>
+                    <p className="mt-1 font-semibold text-[#354A35]">{confirmation.reservation.date}</p>
+                  </div>
+                  <div>
+                    <p className="uppercase tracking-wider text-[#4C5649]">Time</p>
+                    <p className="mt-1 font-semibold text-[#354A35]">{confirmation.reservation.time}</p>
+                  </div>
+                  <div>
+                    <p className="uppercase tracking-wider text-[#4C5649]">Guests</p>
+                    <p className="mt-1 font-semibold text-[#354A35]">{confirmation.reservation.partySize}</p>
+                  </div>
+                </div>
+                <p className="mt-4 text-sm text-[#4C5649]">
+                  We look forward to hosting <strong>{confirmation.reservation.guestName}</strong> in our{' '}
+                  <strong>{confirmation.reservation.seatingZone}</strong>.
                 </p>
                 {confirmation.notice && (
                   <p className="mt-4 rounded-xl bg-[#E5E8CE] p-3 text-xs text-[#292E27]">
@@ -185,9 +214,14 @@ export default function ReservationsPage() {
                 >
                   Make Another Reservation
                 </button>
-              </FadeUp>
+              </motion.div>
             ) : (
-              <form
+              <motion.form
+                key="form"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.32 }}
                 onSubmit={handleSubmit}
                 className="space-y-5 rounded-3xl border border-[#354A35]/12 bg-[#FFFFFF] p-6 shadow-sm sm:p-8"
               >
@@ -369,8 +403,9 @@ export default function ReservationsPage() {
                 >
                   {submitting ? 'Confirming Availability...' : 'Request Table Reservation'}
                 </button>
-              </form>
+              </motion.form>
             )}
+            </AnimatePresence>
           </div>
         </div>
       </section>

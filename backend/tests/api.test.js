@@ -1,8 +1,10 @@
+import crypto from 'node:crypto';
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
+import { connectDatabase } from '../src/config/db.js';
 import { loadConfig, resetConfigCache } from '../src/config/env.js';
 import { memoryStore } from '../src/data/memoryStore.js';
 
@@ -275,5 +277,148 @@ describe('RUCHULU API Security & Functional Suite', () => {
       .send({ status: 'read', adminNotes: 'Replied via phone' });
     assert.equal(markRead.status, 200);
     assert.equal(markRead.body.message.status, 'read');
+  });
+
+  it('blocks disallowed cross-site Origin via CSRF middleware', async () => {
+    const app = createApp();
+    const res = await request(app)
+      .post('/api/contact')
+      .set('Origin', 'https://evil.example.com')
+      .send({
+        name: 'Bad Origin',
+        email: 'bad@example.com',
+        message: 'Should be blocked by CSRF check.',
+      });
+    assert.equal(res.status, 403);
+  });
+
+  it('fails clearly on invalid configured MONGODB_URI instead of falling back to sample mode', async () => {
+    const saved = process.env.MONGODB_URI;
+    process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/ruchulu';
+    resetConfigCache();
+    await assert.rejects(() => connectDatabase(), /Refusing to fall back to sample mode/);
+    if (saved === undefined) delete process.env.MONGODB_URI;
+    else process.env.MONGODB_URI = saved;
+    resetConfigCache();
+  });
+
+  it('serializes concurrent reservations and prevents race overbooking', async () => {
+    const app = createApp();
+    const date = '2028-09-20';
+    const [r1, r2] = await Promise.all([
+      request(app).post('/api/reservations').send({
+        guestName: 'Race Guest One',
+        email: 'r1@example.com',
+        phone: '+91 98480 88881',
+        date,
+        time: '8:00 PM',
+        partySize: 6,
+      }),
+      request(app).post('/api/reservations').send({
+        guestName: 'Race Guest Two',
+        email: 'r2@example.com',
+        phone: '+91 98480 88882',
+        date,
+        time: '8:00 PM',
+        partySize: 6,
+      }),
+    ]);
+    const statuses = [r1.status, r2.status].sort();
+    assert.deepEqual(statuses, [201, 409]);
+  });
+
+  it('verifies Razorpay webhook HMAC signature, amount, currency, and idempotency', async () => {
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_key';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_test_secret';
+    process.env.RAZORPAY_WEBHOOK_SECRET = 'rzp_webhook_secret';
+    resetConfigCache();
+
+    const app = createApp();
+    const orderRes = await request(app).post('/api/orders').send({
+      customerName: 'Webhook Diner',
+      phone: '+91 98480 44444',
+      orderType: 'pickup',
+      paymentMethod: 'razorpay',
+      items: [{ dishId: 'sample-1-andhra-meals', slug: 'andhra-meals', name: 'Andhra Meals', quantity: 1 }],
+    });
+    assert.equal(orderRes.status, 201);
+    const created = memoryStore.orders.find((o) => o.orderNumber === orderRes.body.order.orderNumber);
+    created.razorpayOrderId = 'order_test_123';
+
+    const payloadObj = {
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_test_999',
+            order_id: 'order_test_123',
+            amount: Math.round(created.total * 100),
+            currency: 'INR',
+          },
+        },
+      },
+    };
+    const raw = JSON.stringify(payloadObj);
+    const validSig = crypto
+      .createHmac('sha256', 'rzp_webhook_secret')
+      .update(raw)
+      .digest('hex');
+
+    // Bad signature rejected
+    const badSig = await request(app)
+      .post('/api/orders/razorpay/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-razorpay-signature', 'invalid')
+      .send(raw);
+    assert.equal(badSig.status, 400);
+
+    // Valid signature marks paid
+    const good = await request(app)
+      .post('/api/orders/razorpay/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-razorpay-signature', validSig)
+      .set('x-razorpay-event-id', 'evt_1')
+      .send(raw);
+    assert.equal(good.status, 200);
+    assert.equal(created.paymentStatus, 'paid');
+
+    // Duplicate event ignored safely
+    const dup = await request(app)
+      .post('/api/orders/razorpay/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-razorpay-signature', validSig)
+      .set('x-razorpay-event-id', 'evt_1')
+      .send(raw);
+    assert.equal(dup.status, 200);
+    assert.equal(dup.body.duplicate, true);
+  });
+
+  it('invalidates used password reset token after successful reset', async () => {
+    const app = createApp();
+    await request(app).post('/api/auth/register').send({
+      name: 'Reset Once',
+      email: 'once@example.com',
+      phone: '+91 98480 22222',
+      password: 'Password1A',
+      confirmPassword: 'Password1A',
+      termsAccepted: true,
+    });
+    const forgot = await request(app).post('/api/auth/forgot-password').send({ email: 'once@example.com' });
+    const tok = forgot.body.devResetToken;
+    const first = await request(app).post('/api/auth/reset-password').send({
+      email: 'once@example.com',
+      token: tok,
+      newPassword: 'Password2B',
+      confirmPassword: 'Password2B',
+    });
+    assert.equal(first.status, 200);
+
+    const replay = await request(app).post('/api/auth/reset-password').send({
+      email: 'once@example.com',
+      token: tok,
+      newPassword: 'Password3C',
+      confirmPassword: 'Password3C',
+    });
+    assert.equal(replay.status, 400);
   });
 });

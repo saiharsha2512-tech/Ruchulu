@@ -1,9 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
-import { motion } from 'motion/react';
-import { Flame, Minus, Plus } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Check, Flame, Minus, Plus } from 'lucide-react';
 import type { Dish } from '@/lib/types';
 import { useCart } from '@/context/CartContext';
 import { PerspectiveTiltCard } from './three/InteractiveControls';
@@ -12,8 +12,15 @@ const SPICE_LABELS = ['Cooling / Sweet', 'Gentle', 'Balanced', 'Bold', 'Hot', 'F
 
 export function DishCard({ dish, index = 0 }: { dish: Dish; index?: number }) {
   const { items, addItem, updateQuantity } = useCart();
+  const [justAdded, setJustAdded] = useState(false);
   const cartItem = items.find((i) => i.dish.slug === dish.slug);
   const spiceLabel = SPICE_LABELS[Math.min(5, Math.max(0, dish.spiceLevel))];
+
+  function handleAdd() {
+    addItem(dish, 1);
+    setJustAdded(true);
+    window.setTimeout(() => setJustAdded(false), 900);
+  }
 
   return (
     <motion.div
@@ -115,8 +122,12 @@ export function DishCard({ dish, index = 0 }: { dish: Dish; index?: number }) {
                 {dish.category}
               </span>
 
-              {cartItem ? (
-                <div className="inline-flex items-center gap-2 rounded-full bg-[#354A35] px-2 py-1 text-[#E5E8CE]">
+              {cartItem && !justAdded ? (
+                <motion.div
+                  initial={{ scale: 0.9, opacity: 0.7 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#354A35] px-2 py-1 text-[#E5E8CE]"
+                >
                   <button
                     type="button"
                     onClick={() => updateQuantity(dish.slug, cartItem.quantity - 1)}
@@ -125,7 +136,15 @@ export function DishCard({ dish, index = 0 }: { dish: Dish; index?: number }) {
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </button>
-                  <span className="min-w-4 text-center text-xs font-semibold">{cartItem.quantity}</span>
+                  <motion.span
+                    key={cartItem.quantity}
+                    initial={{ scale: 1.35 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 450, damping: 20 }}
+                    className="min-w-4 text-center text-xs font-semibold"
+                  >
+                    {cartItem.quantity}
+                  </motion.span>
                   <button
                     type="button"
                     onClick={() => updateQuantity(dish.slug, cartItem.quantity + 1)}
@@ -134,17 +153,41 @@ export function DishCard({ dish, index = 0 }: { dish: Dish; index?: number }) {
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
-                </div>
+                </motion.div>
               ) : (
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.94 }}
                   disabled={!dish.available}
-                  onClick={() => addItem(dish, 1)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#789575] px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#FFFFFF] transition-all hover:bg-[#354A35] disabled:cursor-not-allowed disabled:opacity-40"
+                  onClick={handleAdd}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#FFFFFF] transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                    justAdded ? 'bg-[#354A35]' : 'bg-[#789575] hover:bg-[#354A35]'
+                  }`}
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add
-                </button>
+                  <AnimatePresence mode="wait" initial={false}>
+                    {justAdded ? (
+                      <motion.span
+                        key="added"
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        className="inline-flex items-center gap-1"
+                      >
+                        <Check className="h-3.5 w-3.5" /> Added
+                      </motion.span>
+                    ) : (
+                      <motion.span
+                        key="add"
+                        initial={{ opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        className="inline-flex items-center gap-1"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Add
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </motion.button>
               )}
             </div>
           </div>
