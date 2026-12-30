@@ -31,7 +31,11 @@ function MenuContent() {
   useEffect(() => {
     setLoading(true);
     fetchDishes()
-      .then(({ dishes }) => setAllDishes(dishes))
+      .then(({ dishes }) => {
+        if (dishes.length > 0) {
+          setAllDishes(dishes);
+        }
+      })
       .finally(() => setLoading(false));
   }, []);
 
